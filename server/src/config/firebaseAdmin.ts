@@ -1,5 +1,6 @@
 import { getApps, initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -16,3 +17,4 @@ const firebaseAdminApp =
     : getApps()[0];
 
 export const adminAuth = getAuth(firebaseAdminApp);
+export const adminDb = getFirestore(firebaseAdminApp);

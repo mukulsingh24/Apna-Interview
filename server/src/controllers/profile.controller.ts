@@ -1,6 +1,6 @@
 import { Response } from "express";
-import prisma from "../config/prisma";
-import { AuthRequest } from "../middleware/auth.middleware";
+import store from "../config/store.js";
+import { AuthRequest } from "../middleware/auth.middleware.js";
 
 export const saveProfile = async (
   req: AuthRequest,
@@ -29,7 +29,7 @@ export const saveProfile = async (
       });
     }
 
-    const profile = await prisma.profile.upsert({
+    const profile = await store.profile.upsert({
       where: {
         firebaseUid: req.user.uid,
       },
@@ -77,7 +77,7 @@ export const getProfile = async (
       });
     }
 
-    const profile = await prisma.profile.findUnique({
+    const profile = await store.profile.findUnique({
       where: {
         firebaseUid: req.user.uid,
       },

@@ -1,7 +1,7 @@
 import { Response } from "express";
-import prisma from "../config/prisma";
-import { AuthRequest } from "../middleware/auth.middleware";
-import { generateCareerCoachReply, type CareerCoachMessage } from "../services/api.service";
+import store from "../config/store.js";
+import { AuthRequest } from "../middleware/auth.middleware.js";
+import { generateCareerCoachReply, type CareerCoachMessage } from "../services/api.service.js";
 
 export const chatWithCareerCoach = async (req: AuthRequest, res: Response) => {
   try {
@@ -35,16 +35,16 @@ export const chatWithCareerCoach = async (req: AuthRequest, res: Response) => {
     }
 
     const [profile, resume, jobMatch, interview] = await Promise.all([
-      prisma.profile.findUnique({ where: { firebaseUid: req.user.uid } }),
-      prisma.resumeAnalysis.findFirst({
+      store.profile.findUnique({ where: { firebaseUid: req.user.uid } }),
+      store.resumeAnalysis.findFirst({
         where: { firebaseUid: req.user.uid },
         orderBy: { createdAt: "desc" },
       }),
-      prisma.jobMatchAnalysis.findFirst({
+      store.jobMatchAnalysis.findFirst({
         where: { firebaseUid: req.user.uid },
         orderBy: { createdAt: "desc" },
       }),
-      prisma.interviewSession.findFirst({
+      store.interviewSession.findFirst({
         where: { firebaseUid: req.user.uid, status: "COMPLETED" },
         orderBy: { completedAt: "desc" },
       }),
@@ -53,24 +53,28 @@ export const chatWithCareerCoach = async (req: AuthRequest, res: Response) => {
     const reply = await generateCareerCoachReply(messages, {
       profile: profile
         ? {
-            targetRole: profile.targetRole,
-            experienceLevel: profile.experienceLevel,
-            education: profile.education,
-            skills: profile.skills,
+            targetRole: typeof profile.targetRole === "string" ? profile.targetRole : null,
+            experienceLevel: typeof profile.experienceLevel === "string" ? profile.experienceLevel : null,
+            education: typeof profile.education === "string" ? profile.education : null,
+            skills: Array.isArray(profile.skills) ? profile.skills.filter((skill): skill is string => typeof skill === "string") : [],
           }
         : null,
       resume: resume
-        ? { score: resume.atsScore, summary: resume.summary, suggestions: resume.suggestions }
+        ? {
+            score: typeof resume.atsScore === "number" ? resume.atsScore : 0,
+            summary: typeof resume.summary === "string" ? resume.summary : "",
+            suggestions: resume.suggestions,
+          }
         : null,
       jobMatch: jobMatch
         ? {
-            score: jobMatch.atsScore,
+            score: typeof jobMatch.atsScore === "number" ? jobMatch.atsScore : 0,
             missingSkills: jobMatch.missingSkills,
             suggestions: jobMatch.suggestions,
           }
         : null,
       interview: interview
-        ? { score: interview.overallScore, feedback: interview.feedback }
+        ? { score: typeof interview.overallScore === "number" ? interview.overallScore : null, feedback: interview.feedback }
         : null,
     });
 

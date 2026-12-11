@@ -1,10 +1,10 @@
 import { Response } from "express";
-import { AuthRequest } from "../middleware/auth.middleware";
-import prisma from "../config/prisma";
+import { AuthRequest } from "../middleware/auth.middleware.js";
+import store from "../config/store.js";
 import {
   GenerateInterviewQuestions,
   EvaluateInterview,
-} from "../services/api.service";
+} from "../services/api.service.js";
 
 export const startInterview = async (
   req: AuthRequest,
@@ -45,7 +45,7 @@ export const startInterview = async (
       questionCount,
     );
 
-    const session = await prisma.interviewSession.create({
+    const session = await store.interviewSession.create({
       data: {
         firebaseUid: req.user.uid,
         targetRole: cleanRole,
@@ -93,7 +93,7 @@ export const completeInterview = async (
       });
     }
 
-    const session = await prisma.interviewSession.findFirst({
+    const session = await store.interviewSession.findFirst({
       where: {
         id: sessionId,
         firebaseUid: req.user.uid,
@@ -153,13 +153,13 @@ export const completeInterview = async (
     }
 
     const evaluation = await EvaluateInterview(
-      session.targetRole,
-      session.difficulty,
-      session.interviewType,
+      String(session.targetRole),
+      String(session.difficulty),
+      String(session.interviewType),
       uniqueAnswers,
     );
 
-    const updatedSession = await prisma.interviewSession.update({
+    const updatedSession = await store.interviewSession.update({
       where: {
         id: session.id,
       },
@@ -199,7 +199,7 @@ export const getInterviewHistory = async (
       });
     }
 
-    const history = await prisma.interviewSession.findMany({
+    const history = await store.interviewSession.findMany({
       where: {
         firebaseUid: req.user.uid,
         status: "COMPLETED",

@@ -3,8 +3,8 @@ import multer from "multer";
 import {
   uploadResume,
   getResumeHistory,
-} from "../controllers/resume.controller";
-import { verifyFirebaseToken } from "../middleware/auth.middleware";
+} from "../controllers/resume.controller.js";
+import { verifyFirebaseToken } from "../middleware/auth.middleware.js";
 const router = express.Router();
 
 const upload = multer({

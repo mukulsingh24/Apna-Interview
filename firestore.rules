@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // The Express API is the only data access path. Firebase Admin SDK calls
+    // bypass these rules after it validates the signed-in user's ID token.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

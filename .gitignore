@@ -48,3 +48,11 @@ confidential*
 # Safe, documented configuration templates must remain versioned.
 !.env.example
 !server/.env.example
+!client/.env.example
+
+.vercel
+.env*
+
+!.env.example
+!server/.env.example
+!client/.env.example

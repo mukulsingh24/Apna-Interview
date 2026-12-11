@@ -2,8 +2,8 @@ import express from "express";
 import {
   saveProfile,
   getProfile,
-} from "../controllers/profile.controller";
-import { verifyFirebaseToken } from "../middleware/auth.middleware";
+} from "../controllers/profile.controller.js";
+import { verifyFirebaseToken } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
 

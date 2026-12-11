@@ -2,8 +2,8 @@ import express from "express";
 import {
   analyzeJobMatch,
   getJobMatchHistory,
-} from "../controllers/jobMatch.controller";
-import { verifyFirebaseToken } from "../middleware/auth.middleware";
+} from "../controllers/jobMatch.controller.js";
+import { verifyFirebaseToken } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
 

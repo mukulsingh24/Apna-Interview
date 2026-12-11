@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import Groq from "groq-sdk";
+import { Groq } from "groq-sdk";
 
 dotenv.config();
 

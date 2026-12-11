@@ -1,8 +1,8 @@
 import { Response } from "express";
-import pdf from "pdf-parse";
-import { analyzeResumeLocally } from "../services/ats.service";
-import { AuthRequest } from "../middleware/auth.middleware";
-import prisma from "../config/prisma";
+import { PDFParse } from "pdf-parse";
+import { analyzeResumeLocally } from "../services/ats.service.js";
+import { AuthRequest } from "../middleware/auth.middleware.js";
+import store from "../config/store.js";
 
 export const uploadResume = async (
   req: AuthRequest,
@@ -23,11 +23,13 @@ export const uploadResume = async (
       });
     }
 
-    const data = await pdf(req.file.buffer);
+    const parser = new PDFParse({ data: req.file.buffer });
+    const data = await parser.getText();
+    await parser.destroy();
 
     const analysis = analyzeResumeLocally(data.text);
 
-    const savedAnalysis = await prisma.resumeAnalysis.create({
+    const savedAnalysis = await store.resumeAnalysis.create({
       data: {
         firebaseUid: req.user.uid,
         fileName: req.file.originalname,
@@ -67,7 +69,7 @@ export const getResumeHistory = async (
       });
     }
 
-    const history = await prisma.resumeAnalysis.findMany({
+    const history = await store.resumeAnalysis.findMany({
       where: {
         firebaseUid: req.user.uid,
       },

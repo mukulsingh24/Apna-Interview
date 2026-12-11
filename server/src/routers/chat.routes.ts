@@ -1,6 +1,6 @@
 import express from "express";
-import { chatWithCareerCoach } from "../controllers/chat.controller";
-import { verifyFirebaseToken } from "../middleware/auth.middleware";
+import { chatWithCareerCoach } from "../controllers/chat.controller.js";
+import { verifyFirebaseToken } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
 
