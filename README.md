@@ -89,6 +89,6 @@ cd client && npm run lint && npm run build
 
 ## Deployment notes
 
-The Vercel frontend project uses `client` as its root directory. The separate API project uses `server` as its root directory. Production environment variables are configured in each Vercel project; Firebase Admin credentials are stored only as Vercel secrets, never in Git.
+The Vercel frontend project uses `client` as its root directory. The separate API project uses `server` as its root directory. Both track `main` for production deployments. Production environment variables are configured in each Vercel project; Firebase Admin credentials are stored only as Vercel secrets, never in Git.
 
 For a new production domain, add it to Firebase Authentication's Authorized Domains and update the API's `CLIENT_ORIGIN` secret.
