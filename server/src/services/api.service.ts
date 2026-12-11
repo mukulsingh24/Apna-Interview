@@ -16,6 +16,56 @@ const getGroq = () => {
 const model = process.env.GROQ_MODEL ?? "openai/gpt-oss-20b";
 
 const hasGroq = () => Boolean(process.env.GROQ_API_KEY ?? process.env.API_KEY);
+const geminiModel = process.env.GEMINI_MODEL ?? "gemini-flash-lite-latest";
+const hasGemini = () => Boolean(process.env.GEMINI_API_KEY);
+
+type GeminiMessage = {
+  role: "user" | "model";
+  parts: Array<{ text: string }>;
+};
+
+const generateGeminiContent = async ({
+  systemInstruction,
+  contents,
+  temperature,
+  maxOutputTokens,
+  responseMimeType,
+}: {
+  systemInstruction: string;
+  contents: GeminiMessage[];
+  temperature: number;
+  maxOutputTokens: number;
+  responseMimeType?: "application/json";
+}) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents,
+        generationConfig: {
+          temperature,
+          maxOutputTokens,
+          ...(responseMimeType ? { responseMimeType } : {}),
+        },
+      }),
+    },
+  );
+
+  if (!response.ok) throw new Error(`Gemini returned HTTP ${response.status}.`);
+
+  const payload = await response.json() as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim();
+  if (!text) throw new Error("Gemini returned an empty response.");
+  return text;
+};
 
 type InterviewAnswer = {
   questionId: number;
@@ -111,7 +161,30 @@ export const GenerateInterviewQuestions = async (
   interviewType: string,
   totalQuestions: number,
 ) => {
-  if (!hasGroq()) return localQuestions(targetRole, difficulty, interviewType, totalQuestions);
+  if (!hasGroq()) {
+    if (!hasGemini()) return localQuestions(targetRole, difficulty, interviewType, totalQuestions);
+
+    try {
+      const content = await generateGeminiContent({
+        systemInstruction: `You are an expert technical interviewer. Generate exactly ${totalQuestions} original interview questions for the requested role, difficulty, and type. Do not give answers or hints. Return only JSON matching {"questions":[{"id":number,"question":string}]}.`,
+        contents: [{
+          role: "user",
+          parts: [{ text: `Target Role: ${targetRole}\nDifficulty: ${difficulty}\nInterview Type: ${interviewType}\nNumber of Questions: ${totalQuestions}` }],
+        }],
+        temperature: 0.4,
+        maxOutputTokens: 1800,
+        responseMimeType: "application/json",
+      });
+      const parsed = JSON.parse(content);
+      if (!Array.isArray(parsed.questions) || parsed.questions.length !== totalQuestions) {
+        throw new Error("Gemini returned an invalid question set.");
+      }
+      return parsed;
+    } catch (error) {
+      console.warn("Gemini question generation unavailable; using local practice questions.", error);
+      return localQuestions(targetRole, difficulty, interviewType, totalQuestions);
+    }
+  }
 
   try {
     const completion = await getGroq().chat.completions.create({
@@ -192,7 +265,26 @@ export const EvaluateInterview = async (
   interviewType: string,
   answers: InterviewAnswer[],
 ) => {
-  if (!hasGroq()) return localEvaluation(targetRole, answers);
+  if (!hasGroq()) {
+    if (!hasGemini()) return localEvaluation(targetRole, answers);
+
+    try {
+      const content = await generateGeminiContent({
+        systemInstruction: `You are an expert interview evaluator. Assess each answer for accuracy, relevance, depth, clarity, and evidence. Be candid and practical. Return only JSON matching {"overallScore":number,"summary":string,"strengths":string[],"weaknesses":string[],"recommendedTopics":string[],"questionFeedback":[{"questionId":number,"score":number,"feedback":string}]}. Scores must be honest: overallScore is 0-100 and individual scores are 0-10.`,
+        contents: [{
+          role: "user",
+          parts: [{ text: `Target Role: ${targetRole}\nDifficulty: ${difficulty}\nInterview Type: ${interviewType}\nInterview Answers:\n${JSON.stringify(answers)}` }],
+        }],
+        temperature: 0.2,
+        maxOutputTokens: 2400,
+        responseMimeType: "application/json",
+      });
+      return JSON.parse(content);
+    } catch (error) {
+      console.warn("Gemini interview evaluation unavailable; using local practice evaluation.", error);
+      return localEvaluation(targetRole, answers);
+    }
+  }
 
   try {
     const completion = await getGroq().chat.completions.create({
@@ -317,6 +409,22 @@ export const generateCareerCoachReply = async (
   messages: CareerCoachMessage[],
   context: CareerContext,
 ) => {
+  if (hasGemini() && !hasGroq()) {
+    try {
+      return await generateGeminiContent({
+        systemInstruction: `You are Orbit, a concise, practical career coach inside Apna Interview. Give helpful, honest career guidance. Use the supplied account context only when useful. Never claim to have reviewed information that is not in the context. Never advise the user to invent experience, skills, achievements, or credentials. If asked for a resume rewrite, keep claims truthful and offer a usable example. Format answers with short paragraphs and short lists when useful.\n\nPrivate account context:\n${JSON.stringify(context)}`,
+        contents: messages.map((message) => ({
+          role: message.role === "assistant" ? "model" : "user",
+          parts: [{ text: message.content }],
+        })),
+        temperature: 0.45,
+        maxOutputTokens: 700,
+      });
+    } catch (error) {
+      console.warn("Gemini career coach unavailable; using local coach response.", error);
+    }
+  }
+
   if (!hasGroq()) {
     const latestMessage = messages[messages.length - 1]?.content ?? "";
     const scoreSignals = [context.resume?.score, context.jobMatch?.score, context.interview?.score]

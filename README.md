@@ -19,7 +19,7 @@ Next.js on Vercel
 - Persistent application data is stored in **Cloud Firestore**, not Supabase or PostgreSQL. This removes the Supabase free-tier inactive-project pause from the product path.
 - Firestore rules deny browser-level database access. The API verifies the user token and scopes every read and write to that user.
 - Resume ATS and job-match scoring are deterministic local server logic; PDFs and resumes are not sent to an LLM for scoring.
-- Interview generation, evaluation, and Orbit career coach work without an API key through quality local fallbacks. Set `GROQ_API_KEY` to enable optional Groq-powered responses.
+- Interview generation, evaluation, and Orbit career coach use Gemini Flash Lite through a server-only, API-restricted key. If a provider is unavailable, quality local fallbacks keep practice flows usable. `GROQ_API_KEY` remains an optional alternate provider.
 
 ## V2 capabilities
 
@@ -75,7 +75,11 @@ FIREBASE_PROJECT_ID=...
 FIREBASE_CLIENT_EMAIL=...
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
 
-# Optional: enables hosted LLM responses for interviews and Orbit.
+# Gemini powers hosted interview and Orbit responses. Keep this server-only.
+GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-flash-lite-latest
+
+# Optional alternate LLM provider; it takes precedence when configured.
 GROQ_API_KEY=...
 GROQ_MODEL=openai/gpt-oss-20b
 ```
