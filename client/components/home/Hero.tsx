@@ -1,107 +1,25 @@
 import Link from "next/link";
-import { HiOutlinePlay } from "react-icons/hi";
-import { FiCheckCircle, FiAlertCircle } from "react-icons/fi";
+import { FiArrowRight, FiCheckCircle, FiFileText, FiShield, FiTarget } from "react-icons/fi";
 import ScoreGauge from "./ScoreGauge";
+
 export default function Hero() {
   return (
-    <section className="relative overflow-hidden bg-white pt-16 pb-20 sm:pt-24 sm:pb-28">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-45 h-130 w-205 -translate-x-1/2 rounded-full bg-linear-to-br from-blue-100 via-indigo-50 to-transparent opacity-70 blur-3xl"
-      />
-      <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-16 px-6 lg:grid-cols-2 lg:gap-12 lg:px-8">
+    <section className="relative overflow-hidden bg-[#fffdf8] py-16 sm:py-24 lg:py-28">
+      <div aria-hidden className="pointer-events-none absolute -left-30 top-18 h-100 w-100 rounded-full bg-[#b9f1e2]/45 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -right-20 bottom-0 h-105 w-105 rounded-full bg-[#ffddd5]/50 blur-3xl" />
+      <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-6 lg:grid-cols-[1.05fr_.95fr] lg:gap-16 lg:px-8">
         <div>
-          <h1 className="font-display mt-6 text-[42px] font-bold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
-            Land More Interviews
-            <br />
-            <span className="bg-linear-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-              with AI
-            </span>
-          </h1>
-          <p className="mt-6 max-w-lg text-lg leading-relaxed text-slate-600">
-            Upload your resume and get an instant ATS score, a clear skill-gap
-            breakdown, and AI-written improvements — then practice the
-            interview questions recruiters actually ask.
-          </p>
-          <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-            <Link
-            href="/login"
-            className="inline-flex items-center justify-center rounded-lg bg-linear-to-r from-blue-600 to-indigo-600 px-6 py-3.5 text-[15px] font-semibold text-white shadow-[0_1px_2px_rgba(15,23,42,0.08),0_12px_24px_-8px_rgba(37,99,235,0.45)] transition-all duration-200 hover:shadow-[0_1px_2px_rgba(15,23,42,0.08),0_16px_32px_-8px_rgba(37,99,235,0.55)] hover:-translate-y-0.5"
-            >
-              Analyze Resume
-            </Link>
-            <Link
-              href="#demo"
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-6 py-3.5 text-[15px] font-semibold text-slate-700 transition-all duration-200 hover:border-slate-300 hover:bg-slate-50"
-            >
-              <HiOutlinePlay className="text-slate-500" size={17} />
-              View Demo
-            </Link>
-          </div>
-          <div className="mt-10 flex items-center gap-6 text-sm text-slate-500">
-            <span className="flex items-center gap-1.5">
-              <FiCheckCircle className="text-blue-600" size={16} />
-              Results in under 30 seconds
-            </span>
-          </div>
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#c9e9dd] bg-[#effbf6] px-3 py-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#137760]"><FiShield size={13} /> Career preparation, made clear</span>
+          <h1 className="font-display mt-6 text-4xl font-bold leading-[1.05] tracking-tight text-[#102a43] sm:text-5xl lg:text-6xl">Build a resume that <span className="text-[#0d9488]">speaks for itself.</span></h1>
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#506a67]">Apna Interview turns your resume into an explainable ATS score, a focused role-match plan, and sharper interview practice—without making up a single claim.</p>
+          <div className="mt-9 flex flex-col gap-3 sm:flex-row"><Link href="/register" className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#102a43] px-6 py-3.5 text-[15px] font-bold text-white shadow-[0_14px_28px_-14px_rgba(16,42,67,.55)] transition hover:-translate-y-0.5 hover:bg-[#163a5f]">Start your career studio <FiArrowRight size={17} /></Link><Link href="#how-it-works" className="inline-flex items-center justify-center rounded-xl border border-[#cdded8] bg-white px-6 py-3.5 text-[15px] font-bold text-[#365a58] transition hover:border-[#9cccbf] hover:bg-[#f4fbf8]">See how it works</Link></div>
+          <p className="mt-7 flex items-center gap-2 text-sm text-[#66817a]"><FiCheckCircle className="text-[#159977]" size={16} /> ATS scoring runs locally on the backend, not through an online LLM.</p>
         </div>
-        <div className="relative">
-          <div className="relative rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_24px_48px_-12px_rgba(15,23,42,0.14)] sm:p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[13px] font-medium text-slate-400">
-                  Resume
-                </p>
-                <p className="font-display text-[15px] font-semibold text-slate-900">
-                  Resume.pdf
-                </p>
-              </div>
-              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-600">
-                Analysis Complete
-              </span>
-            </div>
-            <div className="mt-6 flex items-center gap-5 rounded-xl bg-slate-50 p-5">
-              <ScoreGauge score={87} size={92} strokeWidth={8} />
-              <div>
-                <p className="font-display text-[15px] font-semibold text-slate-900">
-                  Strong ATS match
-                </p>
-                <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
-                  Your resume beats 87% of applicants for this role.
-                </p>
-              </div>
-            </div>
-            <div className="mt-5 space-y-2.5">
-              <div className="flex items-center justify-between rounded-lg border border-slate-100 px-3.5 py-2.5">
-                <span className="flex items-center gap-2 text-[13.5px] text-slate-700">
-                  <FiCheckCircle className="text-blue-600" size={15} />
-                  React &amp; TypeScript
-                </span>
-                <span className="text-[12px] font-medium text-slate-400">
-                  Matched
-                </span>
-              </div>
-              <div className="flex items-center justify-between rounded-lg border border-slate-100 px-3.5 py-2.5">
-                <span className="flex items-center gap-2 text-[13.5px] text-slate-700">
-                  <FiAlertCircle className="text-amber-500" size={15} />
-                  System Design
-                </span>
-                <span className="text-[12px] font-medium text-amber-600">
-                  Missing
-                </span>
-              </div>
-            </div>
-          </div>
-          <div className="absolute -bottom-6 -left-6 hidden rounded-xl border border-slate-200 bg-white/90 px-4 py-3 shadow-lg backdrop-blur-sm sm:block">
-            <p className="text-[11px] font-medium text-slate-400">
-              Interview Readiness
-            </p>
-            <p className="font-display text-lg font-bold text-slate-900">
-              +34%{" "}
-              <span className="text-[12px] font-medium text-emerald-600">
-                this week
-              </span>
-            </p>
+        <div className="relative animate-float-soft">
+          <div className="rounded-[2rem] border border-[#d2e4dd] bg-white/85 p-5 shadow-[0_30px_65px_-30px_rgba(16,42,67,.35)] backdrop-blur sm:p-7">
+            <div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#7c918a]">Career studio</p><p className="font-display mt-1 text-lg font-bold text-[#102a43]">Your next opportunity</p></div><span className="rounded-full bg-[#ddf7ef] px-3 py-1.5 text-xs font-bold text-[#137760]">Private scoring</span></div>
+            <div className="mt-6 grid gap-4 rounded-2xl bg-[#102a43] p-5 sm:grid-cols-[auto_1fr] sm:items-center"><ScoreGauge score={82} size={96} strokeWidth={8} /><div><p className="font-display text-lg font-bold text-white">A score you can explain</p><p className="mt-1 text-sm leading-6 text-white/65">Structure, skills, evidence, and clarity—shown as usable next steps.</p></div></div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-[#e2ece8] p-4"><FiFileText className="text-[#0d9488]" size={18} /><p className="mt-3 text-sm font-bold text-[#203e49]">Resume lab</p><p className="mt-1 text-xs leading-5 text-[#718680]">Spot the sections ATS tools can read.</p></div><div className="rounded-xl border border-[#e2ece8] p-4"><FiTarget className="text-[#b85a47]" size={18} /><p className="mt-3 text-sm font-bold text-[#203e49]">Role match</p><p className="mt-1 text-xs leading-5 text-[#718680]">Turn a job description into a plan.</p></div></div>
           </div>
         </div>
       </div>

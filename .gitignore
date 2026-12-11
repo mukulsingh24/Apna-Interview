@@ -44,3 +44,7 @@ next-env.d.ts
 coverage/
 ```
 confidential*
+
+# Safe, documented configuration templates must remain versioned.
+!.env.example
+!server/.env.example

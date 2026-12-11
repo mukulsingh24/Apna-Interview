@@ -4,6 +4,36 @@ Apna Interview is an AI-powered career preparation platform designed to help stu
 
 The platform brings resume optimization, job matching, and interview preparation together in a single personalized dashboard.
 
+## Current architecture and reliability
+
+- **Authentication is Firebase Authentication**, not Supabase. The browser signs users in with the Firebase client SDK; the Express API verifies each Firebase ID token with Firebase Admin before it reads or writes user data.
+- **The API is the `server/` Express + Prisma application.** The repository does not contain a deployed host URL; the earlier README described Render as the intended host.
+- **Supabase was only a PostgreSQL host**, supplied through `DATABASE_URL`. It is not used for authentication or application APIs in this codebase.
+- **ATS and job-match scores now run locally on the API.** The explainable scoring engine checks readable structure, contact details, sections, skills, evidence, measurable outcomes, and job-description terms. Resume text is never sent to an LLM for scoring.
+- **Groq is used only for interview generation/evaluation and Orbit, the career-coach chat.** Configure `GROQ_API_KEY` only if those AI features are needed.
+
+### Ending Supabase free-tier pauses
+
+Supabase's Free plan can pause an inactive project after roughly seven days. A ping is not a durable production fix: it can still be paused and it adds an unnecessary external dependency. This repository now includes `compose.yaml`, a PostgreSQL 16 service with a persistent named volume, and a Dockerised API. Deploy that compose stack to a VM/container host with durable storage, or point `DATABASE_URL` at any always-on managed PostgreSQL provider. The code is provider-neutral.
+
+For local use or a self-hosted deployment:
+
+```bash
+copy .env.example .env
+# Fill in Firebase and Groq values, and replace POSTGRES_PASSWORD.
+docker compose up --build -d
+```
+
+The API will apply Prisma migrations before it starts. Check availability with `GET /health`.
+
+### Hosted production path
+
+1. Push this repository with `render.yaml` to GitHub, then create a Render Blueprint. It creates the API and a managed PostgreSQL database; enter the Firebase, Groq, and `CLIENT_ORIGIN` secrets in Render when prompted.
+2. In Vercel, import the same repository with **Root Directory** set to `client`. Set the Firebase `NEXT_PUBLIC_*` variables and set `NEXT_PUBLIC_API_URL` to the deployed Render API URL.
+3. Add the Vercel production domain to Firebase Authentication's Authorized Domains, then set Render's `CLIENT_ORIGIN` to that same Vercel URL.
+
+The included Render database uses the `256mb` managed plan, rather than a free paused database. Confirm the provider's current pricing before creating it.
+
 ---
 
 ## ✨ Features
@@ -109,18 +139,19 @@ The platform brings resume optimization, job matching, and interview preparation
 
 ### AI Integration
 
-- AI API integration for:
-  - Resume analysis
-  - ATS evaluation
+- Local, deterministic scoring for:
+  - Resume analysis and ATS evaluation
   - Job description matching
+- Optional Groq integration for:
   - Interview question generation
   - Interview answer evaluation
+  - Orbit career-coach chat
 
 ### Deployment
 
 - Vercel — Frontend
 - Render — Backend
-- SupaBase - Cloud-hosted PostgreSQL database
+- Portable PostgreSQL - self-hosted with Docker or any always-on managed PostgreSQL provider
 
 ---
 
@@ -389,10 +420,11 @@ FIREBASE_PROJECT_ID=your_firebase_project_id
 FIREBASE_CLIENT_EMAIL=your_firebase_client_email
 FIREBASE_PRIVATE_KEY=your_firebase_private_key
 
-AI_API_KEY=your_ai_api_key
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-20b
 ```
 
-Use the actual environment-variable name expected by your AI service implementation.
+`GROQ_API_KEY` is required only for interview AI and Orbit chat. ATS and job-match analysis run without it.
 
 ---
 

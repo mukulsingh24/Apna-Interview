@@ -3,226 +3,106 @@ import Groq from "groq-sdk";
 
 dotenv.config();
 
-const groq = new Groq({
-  apiKey: process.env.API_KEY,
-});
+const getGroq = () => {
+  const apiKey = process.env.GROQ_API_KEY ?? process.env.API_KEY;
 
-export const AnalyzeResume = async (resumeText: string) => {
-  const completion = await groq.chat.completions.create({
-    model: "openai/gpt-oss-20b",
-    messages: [
-      {
-        role: "system",
-        content: `
-You are an expert technical resume reviewer and career-focused resume optimization specialist.
-
-Your task is to critically analyze the candidate's resume as a whole.
-
-This is NOT a job-description comparison. Evaluate the resume based on the candidate's own education, degree specialization, technical skills, projects, achievements, and apparent career direction.
-
-SCORING:
-
-Return an INTEGER score from 0 to 100.
-
-Calculate the score using:
-
-1. Resume structure and ATS readability: 15 points
-2. Technical skills and their presentation: 15 points
-3. Project quality and technical depth: 25 points
-4. Alignment between education/specialization and projects: 15 points
-5. Quantifiable achievements and demonstrated impact: 10 points
-6. Relevant certifications, achievements, and evidence of learning: 10 points
-7. Clarity, grammar, consistency, and professional presentation: 10 points
-
-The final score must be between 0 and 100.
-
-ANALYSIS RULES:
-
-First understand the candidate's background from the resume.
-
-Identify:
-- Degree and specialization
-- Primary technical direction
-- Existing projects
-- Technical skills
-- Achievements
-- Certifications, if present
-- Relevant practical experience
-
-STRENGTHS:
-
-Only mention strengths directly supported by evidence in the resume.
-
-Be specific.
-
-Good:
-"Demonstrates full-stack development experience through projects using Next.js, Node.js, Express.js, and PostgreSQL."
-
-Bad:
-"Has excellent software engineering skills."
-
-Do not invent experience.
-
-WEAKNESSES:
-
-Identify meaningful weaknesses specific to this candidate.
-
-Look for:
-- Weak or vague project descriptions
-- Projects without measurable impact
-- Lack of technical depth
-- Mismatch between degree specialization and demonstrated projects
-- Skills listed without supporting projects
-- Lack of relevant practical experience
-- Weak achievements
-- Repetitive bullet points
-
-For example, if the candidate is pursuing Artificial Intelligence and Machine Learning but has very few meaningful AI/ML projects, explicitly identify this as a weakness.
-
-Do NOT generate generic missing skills such as Cloud, DevOps, Cybersecurity, Docker, or AWS unless there is a clear reason based on the candidate's background and career direction.
-
-MISSING SECTIONS:
-
-Identify important resume sections that are absent or noticeably weak.
-
-Examples:
-- Certifications
-- Relevant experience
-- Technical achievements
-- Open-source contributions
-- Professional summary
-
-Only recommend sections that would genuinely strengthen this specific resume.
-
-If the resume contains no certifications, mention that a Certifications section is missing or could be valuable.
-
-SUGGESTIONS:
-
-Provide highly specific and actionable recommendations tailored to this candidate.
-
-Connect recommendations to the candidate's background.
-
-For example:
-
-If the candidate is pursuing an AI/ML degree but lacks substantial AI/ML projects:
-"Build and add 1-2 technically substantial AI/ML projects that demonstrate model training, evaluation, data preprocessing, and deployment to better align the resume with your AI/ML specialization."
-
-If certifications are missing:
-"Consider completing recognized certifications relevant to your target direction, such as AI/ML, cloud computing, or your primary development stack, and add a dedicated Certifications section. Only list certifications you have actually completed."
-
-If projects lack metrics:
-"Rewrite project bullets to include measurable technical impact, such as performance improvements, users served, API response improvements, model accuracy, or processing time where genuinely measurable."
-
-Never tell the candidate to add skills, certifications, experience, or achievements they do not actually have.
-
-Instead recommend learning, building, completing, or gaining them first.
-
-Prioritize recommendations by their likely impact on the candidate's resume.
-
-Return ONLY valid JSON.
-
-{
-  "atsScore": number,
-  "summary": string,
-  "strengths": string[],
-  "weaknesses": string[],
-  "missingSections": string[],
-  "suggestions": string[]
-}
-`,
-      },
-      {
-        role: "user",
-        content: `Analyze this resume:\n\n${resumeText}`,
-      },
-    ],
-    temperature: 0.2,
-    response_format: {
-      type: "json_object",
-    },
-  });
-
-  const content = completion.choices[0]?.message?.content;
-
-  if (!content) {
-    throw new Error("AI returned an empty response.");
+  if (!apiKey) {
+    throw new Error("Career coach and interview AI need GROQ_API_KEY to be configured on the server.");
   }
 
-  return JSON.parse(content);
+  return new Groq({ apiKey });
 };
 
-export const AnalyzeJobMatch = async (
-  resumeText: string,
-  jobDescription: string,
-) => {
-  const completion = await groq.chat.completions.create({
-    model: "openai/gpt-oss-20b",
-    messages: [
-      {
-        role: "system",
-        content: `
-You are an expert ATS Resume and Job Description Matching System.
+const model = process.env.GROQ_MODEL ?? "openai/gpt-oss-20b";
 
-Compare the candidate's resume directly against the provided job description.
+const hasGroq = () => Boolean(process.env.GROQ_API_KEY ?? process.env.API_KEY);
 
-The "atsScore" MUST be an INTEGER from 0 to 100.
+type InterviewAnswer = {
+  questionId: number;
+  question: string;
+  answer: string;
+};
 
-Calculate the match score using:
+const technicalQuestionStarters = [
+  "Walk me through a project where you used the core skills for",
+  "How would you debug a production issue affecting users of a",
+  "Describe the trade-offs you would consider when designing a scalable",
+  "What would you test before releasing a new feature for a",
+  "Explain a technical decision you made and how you measured the result for a",
+  "How would you improve the performance, reliability, or maintainability of a",
+  "What would your first 30 days of technical learning look like for a",
+  "How do you turn an ambiguous product request into an implementation plan as a",
+  "Describe a time you had to learn a tool or concept quickly for a",
+  "What signals would tell you that a solution you built as a is successful?",
+];
 
-1. Required technical skills match: 35 points
-2. Relevant experience and projects: 25 points
-3. Job-specific keyword match: 20 points
-4. Education and qualifications: 10 points
-5. Preferred skills match: 10 points
+const behavioralQuestionStarters = [
+  "Tell me about a time you worked through an unexpected challenge as a",
+  "Describe a disagreement with a teammate and how you reached a useful outcome as a",
+  "Tell me about feedback you received and how it changed your work as a",
+  "Describe a time you had competing priorities. How did you decide what to do first as a",
+  "Tell me about a project that did not go to plan and what you learned as a",
+  "Describe how you explain a complex decision to a non-technical stakeholder as a",
+  "Tell me about a time you took ownership before being asked as a",
+  "Describe a collaboration that made your work better as a",
+  "How do you keep quality high while working under a deadline as a",
+  "What does thoughtful communication look like to you as a",
+];
 
-Only consider a skill matched when there is evidence of it in the resume.
+function localQuestions(targetRole: string, difficulty: string, interviewType: string, totalQuestions: number) {
+  const source = interviewType === "Behavioral"
+    ? behavioralQuestionStarters
+    : interviewType === "Technical"
+      ? technicalQuestionStarters
+      : technicalQuestionStarters.flatMap((question, index) => [question, behavioralQuestionStarters[index]]);
+  const detail = difficulty === "Hard"
+    ? " Include edge cases, trade-offs, and how you would validate the outcome."
+    : difficulty === "Easy"
+      ? " Keep your answer concrete and use one clear example."
+      : " Structure your answer clearly and explain your reasoning.";
 
-Do not invent skills, qualifications, or experience.
-
-Missing skills must come from requirements or preferred qualifications in the job description.
-
-The score must be consistent with the number and importance of missing requirements.
-
-Return ONLY valid JSON.
-
-{
-  "atsScore": number,
-  "matchedSkills": string[],
-  "missingSkills": string[],
-  "matchedKeywords": string[],
-  "missingKeywords": string[],
-  "strengths": string[],
-  "suggestions": string[]
+  return {
+    questions: Array.from({ length: totalQuestions }, (_, index) => ({
+      id: index + 1,
+      question: `${source[index % source.length]} ${targetRole}?${detail}`,
+    })),
+  };
 }
-`,
-      },
-      {
-        role: "user",
-        content: `
-RESUME:
 
-${resumeText}
-
-JOB DESCRIPTION:
-
-${jobDescription}
-`,
-      },
-    ],
-    temperature: 0.2,
-    response_format: {
-      type: "json_object",
-    },
+function localEvaluation(targetRole: string, answers: InterviewAnswer[]) {
+  const questionFeedback = answers.map((entry) => {
+    const words = entry.answer.trim().split(/\s+/).filter(Boolean).length;
+    const hasStructure = /\b(situation|task|action|result|context|challenge|outcome)\b/i.test(entry.answer);
+    const hasEvidence = /\b\d+(?:\.\d+)?(?:%|x|\s+(?:users|days|weeks|months|ms|hours))\b/i.test(entry.answer);
+    const score = Math.max(1, Math.min(10, Math.round(2 + Math.min(words, 180) / 30 + (hasStructure ? 1.5 : 0) + (hasEvidence ? 1 : 0))));
+    const guidance = words < 45
+      ? "Add more context: explain the problem, your specific contribution, and the outcome."
+      : hasStructure
+        ? "The answer has a helpful structure. Tighten the key decision and close with the measurable outcome."
+        : "Use a simple situation-action-result structure so the interviewer can follow your contribution.";
+    return { questionId: entry.questionId, score, feedback: guidance };
   });
+  const overallScore = Math.round((questionFeedback.reduce((sum, item) => sum + item.score, 0) / Math.max(questionFeedback.length, 1)) * 10);
+  const structuredCount = answers.filter((entry) => /\b(situation|task|action|result|context|challenge|outcome)\b/i.test(entry.answer)).length;
+  const metricCount = answers.filter((entry) => /\b\d+(?:\.\d+)?(?:%|x|\s+(?:users|days|weeks|months|ms|hours))\b/i.test(entry.answer)).length;
 
-  const content = completion.choices[0]?.message?.content;
-
-  if (!content) {
-    throw new Error("AI returned an empty response.");
-  }
-
-  return JSON.parse(content);
-};
+  return {
+    overallScore,
+    summary: `This local practice score reflects answer depth, structure, and evidence for a ${targetRole} interview. Use it as a repeatable practice baseline, not as a hiring prediction.`,
+    strengths: [
+      ...(structuredCount ? ["You used a clear answer structure in part of the interview."] : []),
+      ...(metricCount ? ["You included concrete evidence or measurable outcomes in your answers."] : []),
+      ...(answers.some((entry) => entry.answer.trim().split(/\s+/).length >= 80) ? ["You gave enough detail for an interviewer to understand your thinking."] : []),
+    ].slice(0, 3),
+    weaknesses: [
+      ...(structuredCount < Math.ceil(answers.length / 2) ? ["Several answers would be stronger with a situation-action-result structure."] : []),
+      ...(metricCount < Math.ceil(answers.length / 2) ? ["Add truthful outcomes, scale, or constraints to make your impact more memorable."] : []),
+      ...(answers.some((entry) => entry.answer.trim().split(/\s+/).length < 45) ? ["Some responses need more context and a clearer explanation of your individual contribution."] : []),
+    ].slice(0, 3),
+    recommendedTopics: ["STAR answer structure", "Communicating technical trade-offs", "Measuring impact", `Core ${targetRole} fundamentals`],
+    questionFeedback,
+  };
+}
 
 
 export const GenerateInterviewQuestions = async (
@@ -231,8 +111,11 @@ export const GenerateInterviewQuestions = async (
   interviewType: string,
   totalQuestions: number,
 ) => {
-  const completion = await groq.chat.completions.create({
-    model: "openai/gpt-oss-20b",
+  if (!hasGroq()) return localQuestions(targetRole, difficulty, interviewType, totalQuestions);
+
+  try {
+    const completion = await getGroq().chat.completions.create({
+    model,
     messages: [
       {
         role: "system",
@@ -288,27 +171,32 @@ Number of Questions: ${totalQuestions}
     },
   });
 
-  const content = completion.choices[0]?.message?.content;
+    const content = completion.choices[0]?.message?.content;
 
-  if (!content) {
-    throw new Error("AI returned an empty response.");
+    if (!content) throw new Error("AI returned an empty response.");
+
+    const parsed = JSON.parse(content);
+    if (!Array.isArray(parsed.questions) || parsed.questions.length !== totalQuestions) {
+      throw new Error("AI returned an invalid question set.");
+    }
+    return parsed;
+  } catch (error) {
+    console.warn("Interview question model unavailable; using local practice questions.", error);
+    return localQuestions(targetRole, difficulty, interviewType, totalQuestions);
   }
-
-  return JSON.parse(content);
 };
 
 export const EvaluateInterview = async (
   targetRole: string,
   difficulty: string,
   interviewType: string,
-  answers: {
-    questionId: number;
-    question: string;
-    answer: string;
-  }[],
+  answers: InterviewAnswer[],
 ) => {
-  const completion = await groq.chat.completions.create({
-    model: "openai/gpt-oss-20b",
+  if (!hasGroq()) return localEvaluation(targetRole, answers);
+
+  try {
+    const completion = await getGroq().chat.completions.create({
+    model,
     messages: [
       {
         role: "system",
@@ -397,11 +285,69 @@ ${JSON.stringify(answers, null, 2)}
     },
   });
 
-  const content = completion.choices[0]?.message?.content;
+    const content = completion.choices[0]?.message?.content;
 
-  if (!content) {
-    throw new Error("AI returned an empty response.");
+    if (!content) throw new Error("AI returned an empty response.");
+
+    return JSON.parse(content);
+  } catch (error) {
+    console.warn("Interview evaluation model unavailable; using local practice evaluation.", error);
+    return localEvaluation(targetRole, answers);
+  }
+};
+
+export type CareerCoachMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+type CareerContext = {
+  profile: {
+    targetRole: string | null;
+    experienceLevel: string | null;
+    education: string | null;
+    skills: string[];
+  } | null;
+  resume: { score: number; summary: string; suggestions: unknown } | null;
+  jobMatch: { score: number; missingSkills: unknown; suggestions: unknown } | null;
+  interview: { score: number | null; feedback: unknown } | null;
+};
+
+export const generateCareerCoachReply = async (
+  messages: CareerCoachMessage[],
+  context: CareerContext,
+) => {
+  if (!hasGroq()) {
+    const latestMessage = messages[messages.length - 1]?.content ?? "";
+    const scoreSignals = [context.resume?.score, context.jobMatch?.score, context.interview?.score]
+      .filter((score): score is number => typeof score === "number");
+    const nextPriority = context.jobMatch?.missingSkills
+      ? "Review the missing skills in your latest role match and build evidence before adding them to the resume."
+      : context.resume?.suggestions
+        ? "Start with the first suggestion from your latest resume review, then re-run the local analysis."
+        : "Upload a resume first so I can ground the next recommendation in your actual profile.";
+    return `I can still help while the AI provider is unavailable. You asked: “${latestMessage.slice(0, 280)}”\n\n${nextPriority}${scoreSignals.length ? ` Your latest available score average is ${Math.round(scoreSignals.reduce((total, score) => total + score, 0) / scoreSignals.length)}/100.` : ""}`;
   }
 
-  return JSON.parse(content);
+  const completion = await getGroq().chat.completions.create({
+    model,
+    temperature: 0.45,
+    max_completion_tokens: 550,
+    messages: [
+      {
+        role: "system",
+        content: `You are Orbit, a concise, practical career coach inside Apna Interview. Give helpful, honest career guidance. Use the supplied account context only when useful. Never claim to have reviewed information that is not in the context. Never advise the user to invent experience, skills, achievements, or credentials. If asked for a resume rewrite, keep claims truthful and offer a usable example. Format answers with short paragraphs and short lists when useful.`,
+      },
+      {
+        role: "system",
+        content: `Private account context (do not repeat it unless relevant):\n${JSON.stringify(context)}`,
+      },
+      ...messages,
+    ],
+  });
+
+  const content = completion.choices[0]?.message?.content?.trim();
+  if (!content) throw new Error("The career coach returned an empty response.");
+
+  return content;
 };

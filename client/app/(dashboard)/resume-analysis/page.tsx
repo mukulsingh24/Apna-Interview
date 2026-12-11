@@ -1,200 +1,110 @@
 "use client";
 
 import { useState } from "react";
+import { FiAlertCircle, FiCheck, FiClipboard, FiCompass, FiFileText, FiZap } from "react-icons/fi";
 import ResumeUpload from "@/components/dashboard/ResumeUpload";
 import { Analysis } from "@/types/analysis";
 
+function ScoreRing({ score }: { score: number }) {
+  const tone = score >= 80 ? "#38c5a7" : score >= 60 ? "#f5b44c" : "#ff887a";
+  return (
+    <div
+      className="relative flex h-44 w-44 items-center justify-center rounded-full"
+      style={{ background: `conic-gradient(${tone} ${score * 3.6}deg, rgba(255,255,255,0.16) 0deg)` }}
+    >
+      <div className="flex h-35 w-35 flex-col items-center justify-center rounded-full bg-[#102a43]">
+        <strong className="font-display text-5xl tracking-tight text-white">{score}</strong>
+        <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">out of 100</span>
+      </div>
+    </div>
+  );
+}
+
 export default function ResumeAnalysisPage() {
   const [resumeAnalysis, setResumeAnalysis] = useState<Analysis | null>(null);
+  const scoreLabel = !resumeAnalysis ? "" : resumeAnalysis.atsScore >= 80 ? "ATS-ready foundation" : resumeAnalysis.atsScore >= 60 ? "Promising foundation" : "Clear room to improve";
 
   return (
-    <main className="min-h-screen bg-[#f8f9fc] text-slate-900">
-      <div className="max-w-[1400px] mx-auto px-6 lg:px-10 py-10">
-        <div className="mb-8">
-          <p className="text-sm font-medium text-blue-600">
-            Resume Analysis
-          </p>
+    <main className="min-h-screen bg-[#f7f6f1] px-4 py-7 text-[#102a43] sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto max-w-[1240px]">
+        <header className="relative overflow-hidden rounded-[2rem] bg-[#102a43] px-6 py-9 text-white sm:px-10 sm:py-12">
+          <div className="pointer-events-none absolute -right-14 -top-18 h-64 w-64 rounded-full bg-[#4ce0c1]/25 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-28 left-1/3 h-60 w-60 rounded-full bg-[#ff8b7b]/20 blur-3xl" />
+          <div className="relative max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#79eed5]"><FiCompass size={13} /> Resume lab</span>
+            <h1 className="font-display mt-5 text-3xl font-bold leading-tight tracking-tight sm:text-5xl">Turn your resume into clear next steps.</h1>
+            <p className="mt-4 max-w-xl text-sm leading-7 text-white/70 sm:text-base">See exactly what a parsable resume contains, what it is missing, and which truthful improvements will make the largest difference.</p>
+          </div>
+        </header>
 
-          <h2 className="text-3xl font-bold tracking-tight mt-1">
-            Analyze your resume
-          </h2>
-
-          <p className="text-slate-500 mt-2">
-            Upload your resume to get your resume score, strengths, areas for
-            improvement, missing sections, and personalized suggestions.
-          </p>
+        <div className="-mt-5 px-0 sm:-mt-6 sm:px-5">
+          <ResumeUpload onAnalysisComplete={setResumeAnalysis} onResumeTextExtracted={() => undefined} />
         </div>
 
-        <ResumeUpload
-          onAnalysisComplete={setResumeAnalysis}
-          onResumeTextExtracted={() => {}}
-        />
-
         {resumeAnalysis && (
-          <div className="mt-10 space-y-6">
-            <div className="grid lg:grid-cols-[320px_1fr] gap-6">
-              <div className="bg-white border border-slate-200 rounded-xl p-7 shadow-sm flex flex-col items-center justify-center">
-                <p className="text-sm font-medium text-slate-500 mb-5">
-                  RESUME SCORE
-                </p>
+          <section className="animate-fade-up mt-10 space-y-5 pb-18">
+            <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
+              <aside className="flex flex-col items-center justify-center overflow-hidden rounded-[1.75rem] bg-[#102a43] p-8 text-center shadow-[0_18px_45px_-28px_rgba(16,42,67,0.38)]">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#79eed5]">Local ATS score</p>
+                <div className="mt-5"><ScoreRing score={resumeAnalysis.atsScore} /></div>
+                <h2 className="font-display mt-5 text-xl font-bold text-white">{scoreLabel}</h2>
+                <p className="mt-2 max-w-[260px] text-sm leading-6 text-white/65">This result is reproducible from the content in this PDF—not a black-box opinion.</p>
+              </aside>
 
-                <div
-                  className="relative w-40 h-40 rounded-full flex items-center justify-center"
-                  style={{
-                    background: `conic-gradient(
-                      #4f46e5 ${resumeAnalysis.atsScore * 3.6}deg,
-                      #e9eaf0 0deg
-                    )`,
-                  }}
-                >
-                  <div className="absolute w-[124px] h-[124px] bg-white rounded-full flex flex-col items-center justify-center">
-                    <span className="text-4xl font-bold text-slate-900">
-                      {resumeAnalysis.atsScore}
-                    </span>
-
-                    <span className="text-xs text-slate-500 mt-1">
-                      RESUME Score
-                    </span>
+              <article className="rounded-[1.75rem] border border-[#d7e6e0] bg-[#fffdf8] p-6 shadow-[0_18px_45px_-30px_rgba(16,42,67,0.22)] sm:p-8">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ddf7ef] text-[#0f766e]"><FiZap size={19} /></span>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#19816d]">What the scan found</p>
+                    <h2 className="font-display mt-1 text-xl font-bold text-[#102a43]">Your resume at a glance</h2>
                   </div>
                 </div>
-
-                <div className="mt-5 text-center">
-                  <p className="font-semibold text-slate-900">
-                    {resumeAnalysis.atsScore >= 80
-                      ? "Strong Resume"
-                      : resumeAnalysis.atsScore >= 60
-                        ? "Good Resume"
-                        : "Needs Improvement"}
-                  </p>
-
-                  <p className="text-sm text-slate-500 mt-1">
-                    Your resume scored {resumeAnalysis.atsScore} out of 100
-                  </p>
+                <p className="mt-7 max-w-3xl text-[15px] leading-8 text-[#4b6665]">{resumeAnalysis.summary}</p>
+                <div className="mt-7 flex flex-wrap gap-2">
+                  <span className="rounded-full bg-[#eef7f4] px-3 py-1.5 text-xs font-semibold text-[#327367]">Explainable scoring</span>
+                  <span className="rounded-full bg-[#eef7f4] px-3 py-1.5 text-xs font-semibold text-[#327367]">No resume LLM upload</span>
+                  {resumeAnalysis.fileName && <span className="rounded-full bg-[#fff3ec] px-3 py-1.5 text-xs font-semibold text-[#a95c4a]"><FiFileText className="mr-1 inline" /> {resumeAnalysis.fileName}</span>}
                 </div>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-xl p-7 shadow-sm">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
-                    ✦
-                  </div>
-
-                  <h3 className="text-lg font-semibold">
-                    Analysis Summary
-                  </h3>
-                </div>
-
-                <p className="text-slate-600 mt-5 leading-7">
-                  {resumeAnalysis.summary}
-                </p>
-              </div>
+              </article>
             </div>
 
-            <div className="grid md:grid-cols-2 gap-6">
-              {/* Strengths */}
-              <div className="bg-white border border-slate-200 rounded-xl p-7 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-semibold">
-                    Strengths
-                  </h3>
-
-                  <span className="text-xs font-medium bg-emerald-50 text-emerald-600 px-3 py-1 rounded-full">
-                    {resumeAnalysis.strengths.length} Found
-                  </span>
+            <div className="grid gap-5 lg:grid-cols-2">
+              <article className="rounded-[1.5rem] border border-[#cae8dc] bg-[#f5fcf9] p-6 sm:p-7">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c9f4e6] text-[#08765f]"><FiCheck size={20} /></span><h2 className="font-display font-bold">Working in your favour</h2></div>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#19816d]">{resumeAnalysis.strengths.length} signals</span>
                 </div>
-
                 <ul className="mt-6 space-y-4">
-                  {resumeAnalysis.strengths.map((strength, index) => (
-                    <li
-                      key={index}
-                      className="flex items-start gap-3 text-sm text-slate-600 leading-6"
-                    >
-                      <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs font-bold">
-                        ✓
-                      </span>
-
-                      <span>{strength}</span>
-                    </li>
-                  ))}
+                  {resumeAnalysis.strengths.length ? resumeAnalysis.strengths.map((item) => <li key={item} className="flex gap-3 text-sm leading-6 text-[#365e57]"><FiCheck className="mt-1 shrink-0 text-[#159977]" size={15} />{item}</li>) : <li className="text-sm text-[#52716b]">Upload a text-based PDF to surface strengths.</li>}
                 </ul>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-xl p-7 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-semibold">
-                    Areas for Improvement
-                  </h3>
-
-                  <span className="text-xs font-medium bg-amber-50 text-amber-600 px-3 py-1 rounded-full">
-                    {resumeAnalysis.weaknesses.length} Found
-                  </span>
+              </article>
+              <article className="rounded-[1.5rem] border border-[#f2ddbf] bg-[#fffaf0] p-6 sm:p-7">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffebc9] text-[#b76810]"><FiAlertCircle size={20} /></span><h2 className="font-display font-bold">Priority gaps</h2></div>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#ad6d1b]">{resumeAnalysis.weaknesses.length} to fix</span>
                 </div>
-
                 <ul className="mt-6 space-y-4">
-                  {resumeAnalysis.weaknesses.map((weakness, index) => (
-                    <li
-                      key={index}
-                      className="flex items-start gap-3 text-sm text-slate-600 leading-6"
-                    >
-                      <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-
-                      <span>{weakness}</span>
-                    </li>
-                  ))}
+                  {resumeAnalysis.weaknesses.length ? resumeAnalysis.weaknesses.map((item) => <li key={item} className="flex gap-3 text-sm leading-6 text-[#725328]"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#e19632]" />{item}</li>) : <li className="text-sm text-[#725328]">No major gaps were detected from the parsed text.</li>}
                 </ul>
-              </div>
+              </article>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-7 shadow-sm">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold">
-                  Missing Sections
-                </h3>
-                <span className="text-xs font-medium bg-violet-50 text-violet-600 px-3 py-1 rounded-full">
-                  {resumeAnalysis.missingSections.length} Missing
-                </span>
-              </div>
-              <ul className="mt-6 space-y-4">
-                {resumeAnalysis.missingSections.map((section, index) => (
-                  <li
-                    key={index}
-                    className="flex items-start gap-3 text-sm text-slate-600 leading-6"
-                  >
-                    <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-violet-500" />
 
-                    <span>{section}</span>
-                  </li>
-                ))}
-              </ul>
+            <div className="grid gap-5 lg:grid-cols-[.8fr_1.2fr]">
+              <article className="rounded-[1.5rem] border border-[#d7e6e0] bg-[#fffdf8] p-6 sm:p-7">
+                <div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e9efff] text-[#536fc4]"><FiClipboard size={18} /></span><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#7686aa]">Section check</p><h2 className="font-display font-bold">Add or strengthen</h2></div></div>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  {resumeAnalysis.missingSections.length ? resumeAnalysis.missingSections.map((item) => <span key={item} className="rounded-full border border-[#dce5e1] bg-[#f7f9f8] px-3 py-1.5 text-sm text-[#526864]">{item}</span>) : <span className="text-sm text-[#607571]">Core resume sections are present.</span>}
+                </div>
+              </article>
+
+              <article className="rounded-[1.5rem] border border-[#d7e6e0] bg-[#fffdf8] p-6 sm:p-7">
+                <div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffe7df] text-[#b55743]"><FiCompass size={18} /></span><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#b46b5b]">Action plan</p><h2 className="font-display font-bold">Make the next edit count</h2></div></div>
+                <ol className="mt-6 space-y-4">
+                  {resumeAnalysis.suggestions.map((item, index) => <li key={item} className="flex gap-4 rounded-xl bg-[#f8faf8] p-4 text-sm leading-6 text-[#46625e]"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#102a43] font-mono-num text-xs font-bold text-[#4ce0c1]">{index + 1}</span>{item}</li>)}
+                </ol>
+              </article>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-7 shadow-sm">
-              <div>
-                <h3 className="text-lg font-semibold">
-                  Recommendations
-                </h3>
-
-                <p className="text-sm text-slate-500 mt-1">
-                  Actionable improvements to strengthen your resume
-                </p>
-              </div>
-
-              <div className="mt-6 divide-y divide-slate-100">
-                {resumeAnalysis.suggestions.map((suggestion, index) => (
-                  <div
-                    key={index}
-                    className="flex items-start gap-4 py-5 first:pt-0 last:pb-0"
-                  >
-                    <span className="flex-shrink-0 w-7 h-7 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center text-sm font-semibold">
-                      {index + 1}
-                    </span>
-
-                    <p className="text-sm text-slate-600 leading-6">
-                      {suggestion}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          </section>
         )}
       </div>
     </main>

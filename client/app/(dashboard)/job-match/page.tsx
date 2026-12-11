@@ -13,23 +13,13 @@ export default function JobMatchPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#f8f9fc] text-slate-900">
-      <div className="mx-auto max-w-[1400px] px-6 py-10 lg:px-10">
-        <div className="mb-8">
-          <p className="text-sm font-medium text-indigo-600">
-            ATS 
-          </p>
-
-          <h1 className="mt-1 text-3xl font-bold tracking-tight">
-            Match your resume with a job
-          </h1>
-
-          <p className="mt-2 text-slate-500">
-            Upload your resume and compare it with a job description to
-            discover your match score, matched skills, missing skills, and
-            opportunities to improve your application.
-          </p>
-        </div>
+    <main className="min-h-screen bg-[#f7f6f1] text-[#102a43]">
+      <div className="mx-auto max-w-[1240px] px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
+        <header className="mb-8 max-w-2xl">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#16816c]">Role match</p>
+          <h1 className="font-display mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Read the gap before you apply.</h1>
+          <p className="mt-3 text-sm leading-7 text-[#607570] sm:text-base">Upload your resume, paste the role, and get a clear local comparison of the skills and language that already align—and the evidence worth building next.</p>
+        </header>
 
         <ResumeUpload
           onAnalysisComplete={handleAnalysisComplete}

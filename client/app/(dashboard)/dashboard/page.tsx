@@ -1,472 +1,104 @@
 "use client";
 
-import { Analysis } from "@/types/analysis";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, User } from "firebase/auth";
-import { auth } from "../../firebase/firebase";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { FiArrowRight, FiBarChart2, FiClock, FiFileText, FiMessageCircle, FiTarget } from "react-icons/fi";
+import { auth } from "@/app/firebase/firebase";
+import { Analysis } from "@/types/analysis";
 import { JobMatchAnalysis } from "@/types/jobMatchAnalysis";
 import { InterviewSession } from "@/types/interviewSession";
+
+type Activity = { id: string; type: "resume" | "job" | "interview"; title: string; description: string; score: number; createdAt?: string | null };
+
+function ScoreCard({ label, score, description, href, icon: Icon, tone }: { label: string; score: number | null; description: string; href: string; icon: typeof FiFileText; tone: "mint" | "coral" | "blue" }) {
+  const style = {
+    mint: "bg-[#e1f8ef] text-[#08785f] ring-[#bbe8d7]",
+    coral: "bg-[#ffe9e2] text-[#b45746] ring-[#f7c8bb]",
+    blue: "bg-[#e9efff] text-[#5772c0] ring-[#d4ddf7]",
+  }[tone];
+  return (
+    <article className="group rounded-[1.5rem] border border-[#d8e5e0] bg-[#fffdf8] p-5 shadow-[0_18px_42px_-34px_rgba(16,42,67,0.4)] transition hover:-translate-y-1 hover:border-[#b7d5cc] sm:p-6">
+      <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#718680]">{label}</p><p className="font-display mt-3 text-4xl font-bold tracking-tight text-[#102a43]">{score ?? "—"}{score !== null && <span className="ml-1 text-lg text-[#91a29e]">/100</span>}</p></div><span className={`flex h-11 w-11 items-center justify-center rounded-2xl ring-1 ${style}`}><Icon size={20} /></span></div>
+      <p className="mt-5 text-sm leading-6 text-[#657a75]">{description}</p>
+      <Link href={href} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#0e806a] transition group-hover:gap-3">Open workspace <FiArrowRight size={16} /></Link>
+    </article>
+  );
+}
+
 export default function Dashboard() {
   const [user, setUser] = useState<User | null>(null);
-  const [checkingAuth, setCheckingAuth] = useState(true);
-  const [latestAnalysis, setLatestAnalysis] = useState<Analysis | null>(null);
-  const [resumeHistory, setResumeHistory] = useState<Analysis[]>([]);
-  const [jobMatchHistory, setJobMatchHistory] = useState<JobMatchAnalysis[]>(
-    [],
-  );
-  const [latestJobMatch, setLatestJobMatch] = useState<JobMatchAnalysis | null>(
-    null,
-  );
-  const [latestInterview, setLatestInterview] =
-    useState<InterviewSession | null>(null);
-  const [interviewHistory, setInterviewHistory] = useState<InterviewSession[]>(
-    [],
-  );
-  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [resumes, setResumes] = useState<Analysis[]>([]);
+  const [matches, setMatches] = useState<JobMatchAnalysis[]>([]);
+  const [interviews, setInterviews] = useState<InterviewSession[]>([]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      if (!currentUser) {
-        router.replace("/login");
-        return;
-      }
-
       setUser(currentUser);
+      if (!currentUser) { setLoading(false); return; }
       try {
         const token = await currentUser.getIdToken();
-
-        const [resumeResponse, jobMatchResponse, interviewResponse] =
-          await Promise.all([
-            fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/resume/history`, {
-              method: "GET",
-              headers: {
-                Authorization: `Bearer ${token}`,
-              },
-            }),
-
-            fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/job-match/history`, {
-              method: "GET",
-              headers: {
-                Authorization: `Bearer ${token}`,
-              },
-            }),
-
-            fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/interview/history`, {
-              method: "GET",
-              headers: {
-                Authorization: `Bearer ${token}`,
-              },
-            }),
-          ]);
-
-        const resumeData = await resumeResponse.json();
-        const jobMatchData = await jobMatchResponse.json();
-        const interviewData = await interviewResponse.json();
-
-        if (resumeResponse.ok && resumeData.history?.length > 0) {
-          setLatestAnalysis(resumeData.history[0]);
-          setResumeHistory(resumeData.history);
-        }
-
-        if (jobMatchResponse.ok && jobMatchData.history?.length > 0) {
-          setLatestJobMatch(jobMatchData.history[0]);
-          setJobMatchHistory(jobMatchData.history);
-        }
-
-        if (interviewResponse.ok && interviewData.history?.length > 0) {
-          setLatestInterview(interviewData.history[0]);
-          setInterviewHistory(interviewData.history);
-        }
+        const headers = { Authorization: `Bearer ${token}` };
+        const [resumeResponse, matchResponse, interviewResponse] = await Promise.all([
+          fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/resume/history`, { headers }),
+          fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/job-match/history`, { headers }),
+          fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/interview/history`, { headers }),
+        ]);
+        const [resumeData, matchData, interviewData] = await Promise.all([resumeResponse.json(), matchResponse.json(), interviewResponse.json()]);
+        if (resumeResponse.ok) setResumes(resumeData.history ?? []);
+        if (matchResponse.ok) setMatches(matchData.history ?? []);
+        if (interviewResponse.ok) setInterviews(interviewData.history ?? []);
       } catch (error) {
         console.error("Failed to fetch dashboard history:", error);
       } finally {
-        setCheckingAuth(false);
+        setLoading(false);
       }
     });
+    return unsubscribe;
+  }, []);
 
-    return () => unsubscribe();
-  }, [router]);
+  const latestResume = resumes[0] ?? null;
+  const latestMatch = matches[0] ?? null;
+  const latestInterview = interviews[0] ?? null;
+  const name = user?.displayName || user?.email?.split("@")[0] || "there";
+  const readiness = [latestResume?.atsScore, latestMatch?.atsScore, latestInterview?.overallScore].filter((score): score is number => typeof score === "number");
+  const averageReadiness = readiness.length ? Math.round(readiness.reduce((total, score) => total + score, 0) / readiness.length) : null;
+  const recent: Activity[] = [
+    ...resumes.map((item) => ({ id: `resume-${item.id}`, type: "resume" as const, title: "Resume analysed", description: item.fileName || "Resume document", score: item.atsScore, createdAt: item.createdAt })),
+    ...matches.map((item) => ({ id: `match-${item.id}`, type: "job" as const, title: "Role matched", description: "Job description comparison", score: item.atsScore, createdAt: item.createdAt })),
+    ...interviews.filter((item) => item.overallScore !== null).map((item) => ({ id: `interview-${item.id}`, type: "interview" as const, title: "Practice completed", description: `${item.targetRole} · ${item.difficulty}`, score: item.overallScore as number, createdAt: item.completedAt || item.createdAt })),
+  ].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()).slice(0, 4);
 
-  if (checkingAuth) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f8f9fc]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-7 w-7 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
-          <p className="text-sm text-slate-500">Loading dashboard...</p>
-        </div>
-      </div>
-    );
-  }
-
-  const userName = user?.displayName || user?.email?.split("@")[0] || "there";
-  const recentActivity = [
-    ...resumeHistory.map((item) => ({
-      id: `resume-${item.id}`,
-      type: "resume" as const,
-      title: "Resume analyzed",
-      description: item.fileName || "Resume",
-      score: item.atsScore,
-      createdAt: item.createdAt,
-    })),
-
-    ...jobMatchHistory.map((item) => ({
-      id: `job-${item.id}`,
-      type: "job" as const,
-      title: "Job match analyzed",
-      description: "Job Description Match",
-      score: item.atsScore,
-      createdAt: item.createdAt,
-    })),
-    ...interviewHistory
-      .filter((item) => item.overallScore !== null)
-      .map((item) => ({
-        id: `interview-${item.id}`,
-        type: "interview" as const,
-        title: "Interview completed",
-        description: `${item.targetRole} · ${item.difficulty}`,
-        score: item.overallScore as number,
-        createdAt: item.completedAt || item.createdAt,
-      })),
-  ]
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt || 0).getTime() -
-        new Date(a.createdAt || 0).getTime(),
-    )
-    .slice(0, 5);
+  if (loading) return <main className="flex min-h-[calc(100vh-73px)] items-center justify-center bg-[#f7f6f1]"><div className="flex items-center gap-3 text-sm font-semibold text-[#607570]"><span className="h-5 w-5 animate-spin rounded-full border-2 border-[#bde9dc] border-t-[#0d9488]" /> Loading your studio…</div></main>;
 
   return (
-    <main className="min-h-screen bg-[#f8f9fc] text-slate-900">
-      <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
-        <section className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="text-sm font-medium text-indigo-600">
-              Career Dashboard
-            </p>
-
-            <h1 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
-              Welcome back, {userName}
-            </h1>
-
-            <p className="mt-3 max-w-2xl text-slate-500">
-              Track your career preparation, improve your resume, match with
-              opportunities, and prepare for your next interview.
-            </p>
+    <main className="min-h-screen bg-[#f7f6f1] px-4 py-7 text-[#102a43] sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto max-w-[1240px]">
+        <section className="relative overflow-hidden rounded-[2rem] bg-[#102a43] px-6 py-8 text-white sm:px-9 sm:py-10">
+          <div className="pointer-events-none absolute -right-18 -top-16 h-64 w-64 rounded-full bg-[#4ce0c1]/25 blur-3xl" /><div className="pointer-events-none absolute bottom-0 left-1/3 h-42 w-72 rounded-full bg-[#ff8b7b]/15 blur-3xl" />
+          <div className="relative flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+            <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#79eed5]">Your career studio</p><h1 className="font-display mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Good to see you, {name}.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-white/70">Build a cleaner signal for recruiters, role by role—then turn the gaps into practice.</p></div>
+            <div className="rounded-2xl border border-white/10 bg-white/8 px-5 py-4 backdrop-blur-sm"><p className="text-xs font-bold uppercase tracking-[0.13em] text-white/50">Current readiness</p><p className="font-display mt-1 text-3xl font-bold">{averageReadiness ?? "—"}{averageReadiness !== null && <span className="text-base text-white/45">/100</span>}</p><p className="mt-1 text-xs text-white/60">Average of your latest checks</p></div>
           </div>
         </section>
 
-        <section className="mt-10 grid gap-5 md:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-500">
-                  Resume Score
-                </p>
-
-                <p className="mt-4 text-3xl font-bold text-slate-900">
-                  {latestAnalysis ? (
-                    <>
-                      {latestAnalysis.atsScore}
-                      <span className="text-base font-medium text-slate-400">
-                        /100
-                      </span>
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </p>
-              </div>
-
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-xl">
-                📄
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm text-slate-500">
-              Analyze your resume to get your latest score.
-            </p>
-
-            <Link
-              href="/resume-analysis"
-              className="mt-5 inline-flex text-sm font-medium text-indigo-600 transition hover:text-indigo-700"
-            >
-              Analyze resume →
-            </Link>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-500">
-                  Job Match Score
-                </p>
-
-                <p className="mt-4 text-3xl font-bold text-slate-900">
-                  {latestJobMatch ? (
-                    <>
-                      {latestJobMatch.atsScore}
-                      <span className="text-base font-medium text-slate-400">
-                        /100
-                      </span>
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </p>
-              </div>
-
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-xl">
-                🎯
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm text-slate-500">
-              Compare your resume with a job description.
-            </p>
-
-            <Link
-              href="/job-match"
-              className="mt-5 inline-flex text-sm font-medium text-indigo-600 transition hover:text-indigo-700"
-            >
-              Check job match →
-            </Link>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-500">
-                  Interview Readiness
-                </p>
-
-                <p className="mt-4 text-3xl font-bold text-slate-900">
-                  {latestInterview?.overallScore != null ? (
-                    <>
-                      {latestInterview.overallScore}
-                      <span className="text-base font-medium text-slate-400">
-                        /100
-                      </span>
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </p>
-              </div>
-
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-50 text-xl">
-                💬
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm text-slate-500">
-              Complete an interview session to track readiness.
-            </p>
-
-            <Link
-              href="/interview"
-              className="mt-5 inline-flex text-sm font-medium text-indigo-600 transition hover:text-indigo-700"
-            >
-              Start practicing →
-            </Link>
-          </div>
+        <section className="mt-6 grid gap-4 md:grid-cols-3">
+          <ScoreCard label="Resume signal" score={latestResume?.atsScore ?? null} description="Your latest local ATS foundation score." href="/resume-analysis" icon={FiFileText} tone="mint" />
+          <ScoreCard label="Role alignment" score={latestMatch?.atsScore ?? null} description="How your resume maps to the last job description." href="/job-match" icon={FiTarget} tone="coral" />
+          <ScoreCard label="Practice score" score={latestInterview?.overallScore ?? null} description="Your most recent interview performance." href="/interview" icon={FiMessageCircle} tone="blue" />
         </section>
 
-        <section className="mt-10">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">Quick Actions</h2>
-
-            <p className="mt-1 text-sm text-slate-500">
-              Continue your career preparation.
-            </p>
-          </div>
-
-          <div className="mt-5 grid gap-5 lg:grid-cols-3">
-            <Link
-              href="/resume-analysis"
-              className="group rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-indigo-200 hover:shadow-md"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-2xl">
-                📄
-              </div>
-
-              <h3 className="mt-5 text-lg font-semibold text-slate-900">
-                Analyze Resume
-              </h3>
-
-              <p className="mt-2 text-sm leading-6 text-slate-500">
-                Get an AI-powered resume score, identify weaknesses, missing
-                sections, and actionable improvements.
-              </p>
-
-              <div className="mt-5 flex items-center gap-2 text-sm font-medium text-indigo-600">
-                Start analysis
-                <span className="transition group-hover:translate-x-1">→</span>
-              </div>
-            </Link>
-
-            <Link
-              href="/job-match"
-              className="group rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-indigo-200 hover:shadow-md"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-2xl">
-                🎯
-              </div>
-
-              <h3 className="mt-5 text-lg font-semibold text-slate-900">
-                Match a Job
-              </h3>
-
-              <p className="mt-2 text-sm leading-6 text-slate-500">
-                Compare your resume with a job description and discover matched
-                skills, missing keywords, and improvement opportunities.
-              </p>
-
-              <div className="mt-5 flex items-center gap-2 text-sm font-medium text-indigo-600">
-                Analyze job match
-                <span className="transition group-hover:translate-x-1">→</span>
-              </div>
-            </Link>
-
-            <Link
-              href="/interview"
-              className="group rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-indigo-200 hover:shadow-md"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 text-2xl">
-                💬
-              </div>
-
-              <h3 className="mt-5 text-lg font-semibold text-slate-900">
-                Interview Preparation
-              </h3>
-
-              <p className="mt-2 text-sm leading-6 text-slate-500">
-                Practice role-based interview questions and prepare for
-                technical interviews with personalized feedback.
-              </p>
-
-              <div className="mt-5 flex items-center gap-2 text-sm font-medium text-indigo-600">
-                Start preparing
-                <span className="transition group-hover:translate-x-1">→</span>
-              </div>
-            </Link>
-          </div>
-        </section>
-
-        <section className="mt-10">
-          <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900">
-                  Recent Activity
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Track your latest resume analyses, job matches, and interview
-                  sessions.
-                </p>
-              </div>
-
-              {recentActivity.length > 0 && (
-                <Link
-                  href="/history"
-                  className="text-sm font-medium text-indigo-600 transition hover:text-indigo-700"
-                >
-                  View all activity →
-                </Link>
-              )}
+        <section className="mt-9 grid gap-5 lg:grid-cols-[1.2fr_.8fr]">
+          <div><div className="flex items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#16816c]">Pick a focused next move</p><h2 className="font-display mt-1 text-2xl font-bold tracking-tight">Keep your momentum.</h2></div><Link href="/history" className="hidden text-sm font-bold text-[#0e806a] sm:inline">Full history <FiArrowRight className="inline" /></Link></div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              {[{ href: "/resume-analysis", icon: FiFileText, title: "Audit resume", copy: "Find what an ATS can read." }, { href: "/job-match", icon: FiTarget, title: "Match a role", copy: "Turn a JD into a plan." }, { href: "/interview", icon: FiMessageCircle, title: "Practice live", copy: "Test your answer structure." }].map(({ href, icon: Icon, title, copy }, index) => <Link key={href} href={href} className="group rounded-[1.35rem] border border-[#d8e5e0] bg-[#fffdf8] p-5 transition hover:-translate-y-1 hover:border-[#98cfbf] hover:shadow-lg"><span className={`flex h-10 w-10 items-center justify-center rounded-xl ${index === 0 ? "bg-[#def7ed] text-[#0e8269]" : index === 1 ? "bg-[#ffe9e1] text-[#b85a47]" : "bg-[#e9efff] text-[#5974bf]"}`}><Icon size={19} /></span><h3 className="font-display mt-5 font-bold">{title}</h3><p className="mt-2 text-sm leading-6 text-[#657a75]">{copy}</p><FiArrowRight className="mt-4 text-[#0e806a] transition group-hover:translate-x-1" size={17} /></Link>)}
             </div>
-
-            {recentActivity.length > 0 ? (
-              <div className="mt-6 divide-y divide-slate-100">
-                {recentActivity.map((activity) => (
-                  <div
-                    key={activity.id}
-                    className="flex flex-col gap-4 py-5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex min-w-0 items-center gap-4">
-                      <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg ${
-                          activity.type === "resume"
-                            ? "bg-indigo-50"
-                            : activity.type === "job"
-                              ? "bg-emerald-50"
-                              : "bg-violet-50"
-                        }`}
-                      >
-                        {activity.type === "resume"
-                          ? "📄"
-                          : activity.type === "job"
-                            ? "🎯"
-                            : "💬"}
-                      </div>
-
-                      <div>
-                        <p className="font-medium text-slate-900">
-                          {activity.title}
-                        </p>
-
-                        <p className="mt-1 text-sm text-slate-500">
-                          {activity.description}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="pl-15 text-left sm:pl-0 sm:text-right">
-                      <span
-                        className={`inline-flex rounded-full px-3 py-1 text-sm font-medium ${
-                          activity.type === "resume"
-                            ? "bg-indigo-50 text-indigo-700"
-                            : activity.type === "job"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-violet-50 text-violet-700"
-                        }`}
-                      >
-                        Score {activity.score}/100
-                      </span>
-
-                      {activity.createdAt && (
-                        <p className="mt-2 text-xs text-slate-400">
-                          {new Date(activity.createdAt).toLocaleDateString(
-                            "en-IN",
-                            {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                            },
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex min-h-64 flex-col items-center justify-center text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-xl">
-                  📊
-                </div>
-
-                <p className="mt-4 font-medium text-slate-800">
-                  No activity yet
-                </p>
-
-                <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">
-                  Your resume analyses, job matches, and interview practice
-                  sessions will appear here once you start using the platform.
-                </p>
-
-                <Link
-                  href="/resume-analysis"
-                  className="mt-5 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
-                >
-                  Analyze your first resume
-                </Link>
-              </div>
-            )}
           </div>
+          <aside className="rounded-[1.75rem] border border-[#d8e5e0] bg-[#fffdf8] p-6"><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e9efff] text-[#5974bf]"><FiBarChart2 size={18} /></span><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#7585aa]">The studio view</p><h2 className="font-display font-bold">One clear loop</h2></div></div><ol className="mt-6 space-y-5">{["Audit the proof in your resume", "Map it to one real role", "Practise the conversation"].map((item, index) => <li key={item} className="flex gap-3 text-sm leading-6 text-[#58716c]"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#102a43] font-mono-num text-xs font-bold text-[#4ce0c1]">{index + 1}</span>{item}</li>)}</ol><p className="mt-7 border-t border-[#e3ece8] pt-4 text-xs leading-5 text-[#82928e]">Orbit is available in the bottom-right whenever you want targeted career advice.</p></aside>
         </section>
+
+        <section className="mt-9 rounded-[1.75rem] border border-[#d8e5e0] bg-[#fffdf8] p-6 sm:p-7"><div className="flex items-center justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#16816c]">Recent activity</p><h2 className="font-display mt-1 text-xl font-bold">Your latest signals</h2></div><Link href="/history" className="rounded-xl border border-[#d8e5e0] px-3 py-2 text-sm font-bold text-[#506a64] transition hover:bg-[#f1f9f6]">View history</Link></div>{recent.length ? <div className="mt-6 divide-y divide-[#e8efec]">{recent.map((activity) => { const Icon = activity.type === "resume" ? FiFileText : activity.type === "job" ? FiTarget : FiMessageCircle; const tint = activity.type === "resume" ? "bg-[#def7ed] text-[#0e8269]" : activity.type === "job" ? "bg-[#ffe9e1] text-[#b85a47]" : "bg-[#e9efff] text-[#5974bf]"; return <div key={activity.id} className="flex flex-col gap-4 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"><div className="flex min-w-0 items-center gap-3"><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tint}`}><Icon size={18} /></span><div><p className="font-semibold text-[#23404a]">{activity.title}</p><p className="mt-1 text-sm text-[#71847f]">{activity.description}</p></div></div><div className="flex items-center gap-3 sm:text-right"><span className="rounded-full bg-[#f1f7f5] px-3 py-1.5 font-mono-num text-sm font-bold text-[#315d53]">{activity.score}/100</span>{activity.createdAt && <span className="inline-flex items-center gap-1 text-xs text-[#879792]"><FiClock size={12} />{new Date(activity.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>}</div></div>; })}</div> : <div className="mt-7 rounded-2xl border border-dashed border-[#c9dcd5] bg-[#f9fbfa] px-6 py-10 text-center"><FiBarChart2 className="mx-auto text-[#85a89e]" size={26} /><p className="mt-3 font-display font-bold text-[#28454b]">Your studio is ready when you are.</p><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#71847f]">Start with a resume audit; every completed check becomes a useful signal here.</p><Link href="/resume-analysis" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#102a43] px-4 py-2.5 text-sm font-bold text-white">Audit a resume <FiArrowRight size={16} /></Link></div>}</section>
       </div>
     </main>
   );

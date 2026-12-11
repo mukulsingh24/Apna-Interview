@@ -1,6 +1,6 @@
 import { Response } from "express";
 import pdf from "pdf-parse";
-import { AnalyzeResume } from "../services/api.service";
+import { analyzeResumeLocally } from "../services/ats.service";
 import { AuthRequest } from "../middleware/auth.middleware";
 import prisma from "../config/prisma";
 
@@ -25,7 +25,7 @@ export const uploadResume = async (
 
     const data = await pdf(req.file.buffer);
 
-    const analysis = await AnalyzeResume(data.text);
+    const analysis = analyzeResumeLocally(data.text);
 
     const savedAnalysis = await prisma.resumeAnalysis.create({
       data: {

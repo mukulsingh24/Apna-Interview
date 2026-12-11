@@ -22,7 +22,7 @@ const jbmono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "Apna Interview",
-  description: "Analyze your resume, close skill gaps, and practice with AI-generated interview questions.",
+  description: "Build a clearer resume, close skill gaps, and practise for better interviews.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

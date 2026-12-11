@@ -1,385 +1,102 @@
 "use client";
 
 import { useState } from "react";
+import { FiAlertCircle, FiArrowRight, FiCheck, FiCompass, FiTarget } from "react-icons/fi";
 import { JobMatchAnalysis } from "@/types/jobMatchAnalysis";
 import { auth } from "@/app/firebase/firebase";
+
 interface JobMatchProps {
   resumeText: string;
 }
+
+function ScoreMarker({ score }: { score: number }) {
+  const tone = score >= 75 ? "#159977" : score >= 50 ? "#d7912d" : "#dd7062";
+  return <div className="relative h-3 w-full overflow-hidden rounded-full bg-[#e5edea]"><div className="h-full rounded-full transition-all duration-700" style={{ width: `${score}%`, backgroundColor: tone }} /></div>;
+}
+
 export default function JobMatch({ resumeText }: JobMatchProps) {
   const [jobDescription, setJobDescription] = useState("");
   const [loading, setLoading] = useState(false);
-  const [jobMatchAnalysis, setJobMatchAnalysis] =
-    useState<JobMatchAnalysis | null>(null);
+  const [analysis, setAnalysis] = useState<JobMatchAnalysis | null>(null);
+  const [error, setError] = useState("");
+
   const handleJobMatch = async () => {
-  if (!jobDescription.trim()) return;
-
-  try {
+    if (!jobDescription.trim()) return;
     setLoading(true);
-
-    const user = auth.currentUser;
-
-    if (!user) {
-      console.error("User is not logged in.");
-      return;
-    }
-
-    const token = await user.getIdToken();
-
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/api/job-match/analyze`,
-      {
+    setError("");
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error("Please sign in again before comparing this role.");
+      const token = await user.getIdToken();
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/job-match/analyze`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          resumeText,
-          jobDescription,
-        }),
-      },
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || data.message || "Job match failed.");
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ resumeText, jobDescription }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || data.message || "Job match failed.");
+      setAnalysis(data.analysis);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Job match failed.");
+    } finally {
+      setLoading(false);
     }
-
-    console.log("Job Match Result:", data);
-
-    setJobMatchAnalysis(data.analysis);
-  } catch (error) {
-    console.error("Job Match Error:", error);
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
   return (
-    <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-  <div>
-    <p className="text-sm font-medium text-indigo-600">
-      Job Match Analysis
-    </p>
+    <section className="mt-6 space-y-5">
+      <article className="rounded-[1.75rem] border border-[#d7e6e0] bg-[#fffdf8] p-5 shadow-[0_18px_45px_-30px_rgba(16,42,67,0.25)] sm:p-8">
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
+          <div className="max-w-xl">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#ddf7ef] px-3 py-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#0f766e]"><FiTarget size={13} /> Local role match</span>
+            <h2 className="font-display mt-4 text-2xl font-bold tracking-tight text-[#102a43]">What does this role ask for?</h2>
+            <p className="mt-2 text-sm leading-6 text-[#657a75]">Paste the complete job description. We compare its recognised skills and relevant keywords with your uploaded resume without sending either to an LLM.</p>
+          </div>
+          <div className="rounded-2xl border border-[#d4e8e1] bg-[#f4fcf9] px-4 py-3 text-sm leading-5 text-[#477168] lg:max-w-60"><strong className="block text-[#174b43]">Honest match only</strong>Missing skills are prompts to learn or demonstrate—not keywords to add without evidence.</div>
+        </div>
 
-    <h3 className="mt-1 text-xl font-semibold text-slate-900">
-      Match your resume with a job
-    </h3>
+        <label className="mt-7 block text-sm font-bold text-[#294d4c]" htmlFor="job-description">Job description</label>
+        <textarea
+          id="job-description"
+          value={jobDescription}
+          onChange={(event) => setJobDescription(event.target.value)}
+          placeholder="Paste the role responsibilities, qualifications, and preferred skills…"
+          rows={11}
+          className="mt-3 w-full resize-y rounded-2xl border border-[#d8e5e0] bg-[#fbfdfc] px-4 py-4 text-sm leading-6 text-[#183741] outline-none transition placeholder:text-[#90a39e] focus:border-[#39a88f] focus:ring-4 focus:ring-[#4ce0c1]/15"
+        />
+        <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-[#80928d]"><span>Skills, responsibilities, and must-haves produce the best result.</span><span>{jobDescription.length.toLocaleString()} characters</span></div>
+        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        <button
+          type="button"
+          onClick={handleJobMatch}
+          disabled={!jobDescription.trim() || loading}
+          className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-[#102a43] px-5 py-3.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-[#163a5f] disabled:cursor-not-allowed disabled:translate-y-0 disabled:bg-[#b6c2bf]"
+        >
+          {loading ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Mapping your fit…</> : <>Compare with this role <FiArrowRight size={17} /></>}
+        </button>
+      </article>
 
-    <p className="mt-2 text-sm leading-6 text-slate-500">
-      Paste the job description you&apos;re applying for to see how well your
-      resume matches the role.
-    </p>
-  </div>
-
-  <div className="mt-6">
-    <label className="text-sm font-medium text-slate-700">
-      Job Description
-    </label>
-
-    <textarea
-      value={jobDescription}
-      onChange={(e) => setJobDescription(e.target.value)}
-      placeholder="Paste the complete job description here..."
-      rows={10}
-      className="mt-2 w-full resize-none rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-    />
-
-    <div className="mt-2 flex justify-between gap-4 text-xs text-slate-400">
-      <span>
-        Include skills, responsibilities, and requirements for better results.
-      </span>
-
-      <span className="shrink-0">
-        {jobDescription.length} characters
-      </span>
-    </div>
-  </div>
-
-  <button
-    onClick={handleJobMatch}
-    disabled={!jobDescription.trim() || loading}
-    className="mt-6 flex w-full cursor-pointer items-center justify-center rounded-lg bg-slate-900 py-3 font-medium text-white transition-all duration-200 hover:bg-slate-800 hover:shadow-md disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
-  >
-    {loading ? (
-      <span className="flex items-center gap-3">
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-        Analyzing job match...
-      </span>
-    ) : (
-      "Analyze Job Match"
-    )}
-  </button>
-
-  {jobMatchAnalysis && (
-    <div className="mt-10 space-y-6 animate-in fade-in slide-in-from-bottom-3 duration-500">
-
-      <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-        <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-7 shadow-sm">
-          <p className="mb-5 text-sm font-medium text-slate-500">
-            JOB MATCH SCORE
-          </p>
-
-          <div
-            className="relative flex h-40 w-40 items-center justify-center rounded-full"
-            style={{
-              background: `conic-gradient(#4f46e5 ${
-                jobMatchAnalysis.atsScore * 3.6
-              }deg, #e9eaf0 0deg)`,
-            }}
-          >
-            <div className="absolute flex h-[124px] w-[124px] flex-col items-center justify-center rounded-full bg-white">
-              <span className="text-4xl font-bold text-slate-900">
-                {jobMatchAnalysis.atsScore}%
-              </span>
-
-              <span className="mt-1 text-xs text-slate-500">
-                MATCH SCORE
-              </span>
+      {analysis && (
+        <div className="animate-fade-up space-y-5 pb-18">
+          <article className="rounded-[1.75rem] bg-[#102a43] p-6 text-white sm:p-8">
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+              <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#79eed5]">Role alignment</p><h2 className="font-display mt-2 text-4xl font-bold tracking-tight">{analysis.atsScore}<span className="text-xl text-white/45">/100</span></h2></div>
+              <p className="max-w-md text-sm leading-6 text-white/70">{analysis.atsScore >= 75 ? "Strong overlap. Make your supporting evidence easy to scan." : analysis.atsScore >= 50 ? "There is a useful foundation. Focus your next edits on the biggest gaps below." : "This role needs a different or better-evidenced skill set. Start with the practical gaps below."}</p>
             </div>
+            <div className="mt-6"><ScoreMarker score={analysis.atsScore} /></div>
+          </article>
+
+          <div className="grid gap-5 md:grid-cols-2">
+            <article className="rounded-[1.5rem] border border-[#cce9dc] bg-[#f4fcf9] p-6"><div className="flex items-center justify-between"><h2 className="font-display font-bold text-[#174b43]">Already aligned</h2><span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#19816d]">{analysis.matchedSkills.length} skills</span></div><div className="mt-5 flex flex-wrap gap-2">{analysis.matchedSkills.length ? analysis.matchedSkills.map((skill) => <span key={skill} className="inline-flex items-center gap-1.5 rounded-full bg-[#d9f6e9] px-3 py-1.5 text-sm font-medium text-[#18735f]"><FiCheck size={14} /> {skill}</span>) : <p className="text-sm text-[#58736d]">No recognised job skills were directly found in the uploaded resume.</p>}</div></article>
+            <article className="rounded-[1.5rem] border border-[#f1debd] bg-[#fffaf0] p-6"><div className="flex items-center justify-between"><h2 className="font-display font-bold text-[#715020]">Gaps to plan for</h2><span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#a96817]">{analysis.missingSkills.length} skills</span></div><div className="mt-5 flex flex-wrap gap-2">{analysis.missingSkills.length ? analysis.missingSkills.map((skill) => <span key={skill} className="inline-flex items-center gap-1.5 rounded-full bg-[#fff0d3] px-3 py-1.5 text-sm font-medium text-[#9b641a]"><FiAlertCircle size={14} /> {skill}</span>) : <p className="text-sm text-[#715020]">No major recognised skill gaps were found.</p>}</div></article>
           </div>
 
-          <div className="mt-5 text-center">
-            <p className="font-semibold text-slate-900">
-              {jobMatchAnalysis.atsScore >= 80
-                ? "Strong Match"
-                : jobMatchAnalysis.atsScore >= 60
-                  ? "Good Match"
-                  : jobMatchAnalysis.atsScore >= 40
-                    ? "Moderate Match"
-                    : "Low Match"}
-            </p>
-
-            <p className="mt-1 text-sm text-slate-500">
-              Your resume matches {jobMatchAnalysis.atsScore}% of this role
-            </p>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <article className="rounded-[1.5rem] border border-[#d7e6e0] bg-[#fffdf8] p-6"><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#687fa2]">Language check</p><h2 className="font-display mt-1 font-bold text-[#102a43]">Keywords in place</h2><div className="mt-5 flex flex-wrap gap-2">{analysis.matchedKeywords.length ? analysis.matchedKeywords.map((keyword) => <span key={keyword} className="rounded-lg bg-[#eef4ff] px-3 py-1.5 text-sm text-[#5272a8]">{keyword}</span>) : <p className="text-sm text-[#637670]">No role-specific keywords were matched.</p>}</div><h3 className="mt-7 text-sm font-bold text-[#7b5630]">Terms missing from your current resume</h3><div className="mt-3 flex flex-wrap gap-2">{analysis.missingKeywords.length ? analysis.missingKeywords.map((keyword) => <span key={keyword} className="rounded-lg bg-[#fff3e7] px-3 py-1.5 text-sm text-[#a56838]">{keyword}</span>) : <span className="text-sm text-[#637670]">Nothing significant is missing.</span>}</div></article>
+            <article className="rounded-[1.5rem] border border-[#d7e6e0] bg-[#fffdf8] p-6"><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffe7df] text-[#b55743]"><FiCompass size={18} /></span><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#b46b5b]">Next move</p><h2 className="font-display font-bold text-[#102a43]">Improve the evidence</h2></div></div><ol className="mt-6 space-y-3">{analysis.suggestions.map((suggestion, index) => <li key={suggestion} className="flex gap-3 rounded-xl bg-[#f8faf8] p-3.5 text-sm leading-6 text-[#49635f]"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#102a43] font-mono-num text-xs font-bold text-[#4ce0c1]">{index + 1}</span>{suggestion}</li>)}</ol></article>
           </div>
         </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-              ✦
-            </div>
-
-            <div>
-              <h3 className="text-lg font-semibold text-slate-900">
-                Job Match Overview
-              </h3>
-
-              <p className="mt-1 text-sm text-slate-500">
-                How your resume aligns with this job description
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            <div className="rounded-lg bg-emerald-50/70 p-4">
-              <p className="text-2xl font-bold text-emerald-700">
-                {jobMatchAnalysis.matchedSkills.length}
-              </p>
-
-              <p className="mt-1 text-sm text-emerald-700">
-                Skills Matched
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-amber-50/70 p-4">
-              <p className="text-2xl font-bold text-amber-700">
-                {jobMatchAnalysis.missingSkills.length}
-              </p>
-
-              <p className="mt-1 text-sm text-amber-700">
-                Skills Missing
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-emerald-50/70 p-4">
-              <p className="text-2xl font-bold text-emerald-700">
-                {jobMatchAnalysis.matchedKeywords.length}
-              </p>
-
-              <p className="mt-1 text-sm text-emerald-700">
-                Keywords Matched
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-amber-50/70 p-4">
-              <p className="text-2xl font-bold text-amber-700">
-                {jobMatchAnalysis.missingKeywords.length}
-              </p>
-
-              <p className="mt-1 text-sm text-amber-700">
-                Keywords Missing
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-slate-900">
-              Matched Skills
-            </h3>
-
-            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-600">
-              {jobMatchAnalysis.matchedSkills.length} Matched
-            </span>
-          </div>
-
-          <ul className="mt-6 space-y-4">
-            {jobMatchAnalysis.matchedSkills.map((skill, index) => (
-              <li
-                key={index}
-                className="flex items-start gap-3 text-sm leading-6 text-slate-600"
-              >
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-bold text-emerald-600">
-                  ✓
-                </span>
-
-                <span>{skill}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-slate-900">
-              Missing Skills
-            </h3>
-
-            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-600">
-              {jobMatchAnalysis.missingSkills.length} Missing
-            </span>
-          </div>
-
-          <ul className="mt-6 space-y-4">
-            {jobMatchAnalysis.missingSkills.map((skill, index) => (
-              <li
-                key={index}
-                className="flex items-start gap-3 text-sm leading-6 text-slate-600"
-              >
-                <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-
-                <span>{skill}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-slate-900">
-              Matched Keywords
-            </h3>
-
-            <span className="text-xs text-slate-400">
-              Found in your resume
-            </span>
-          </div>
-
-          <div className="mt-5 flex flex-wrap gap-2">
-            {jobMatchAnalysis.matchedKeywords.map((keyword, index) => (
-              <span
-                key={index}
-                className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm text-emerald-700 transition-transform duration-200 hover:scale-105"
-              >
-                {keyword}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-slate-900">
-              Missing Keywords
-            </h3>
-
-            <span className="text-xs text-slate-400">
-              Found in job description
-            </span>
-          </div>
-
-          <div className="mt-5 flex flex-wrap gap-2">
-            {jobMatchAnalysis.missingKeywords.map((keyword, index) => (
-              <span
-                key={index}
-                className="rounded-full bg-amber-50 px-3 py-1.5 text-sm text-amber-700 transition-transform duration-200 hover:scale-105"
-              >
-                {keyword}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-slate-900">
-            Why You Match
-          </h3>
-
-          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-600">
-            Your Advantages
-          </span>
-        </div>
-
-        <div className="mt-6 space-y-4">
-          {jobMatchAnalysis.strengths.map((strength, index) => (
-            <div
-              key={index}
-              className="flex items-start gap-4 rounded-lg border border-slate-100 p-4 transition-colors duration-200 hover:bg-slate-50"
-            >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-emerald-50 text-sm font-semibold text-emerald-600">
-                ✓
-              </span>
-
-              <p className="text-sm leading-6 text-slate-600">
-                {strength}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-sm">
-        <div>
-          <h3 className="text-lg font-semibold text-slate-900">
-            How to Improve Your Match
-          </h3>
-
-          <p className="mt-1 text-sm text-slate-500">
-            Recommended steps to become a stronger candidate for this role
-          </p>
-        </div>
-
-        <div className="mt-6 divide-y divide-slate-100">
-          {jobMatchAnalysis.suggestions.map((suggestion, index) => (
-            <div
-              key={index}
-              className="flex items-start gap-4 py-5 first:pt-0 last:pb-0"
-            >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-50 text-sm font-semibold text-indigo-600">
-                {index + 1}
-              </span>
-
-              <p className="text-sm leading-6 text-slate-600">
-                {suggestion}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  )}
-</div>
+      )}
+    </section>
   );
 }

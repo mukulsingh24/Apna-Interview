@@ -1,5 +1,5 @@
 import { Response } from "express";
-import { AnalyzeJobMatch } from "../services/api.service";
+import { analyzeJobMatchLocally } from "../services/ats.service";
 import { AuthRequest } from "../middleware/auth.middleware";
 import prisma from "../config/prisma";
 
@@ -24,10 +24,14 @@ export const analyzeJobMatch = async (
       });
     }
 
-    const analysis = await AnalyzeJobMatch(
-      resumeText,
-      jobDescription
-    );
+    if (resumeText.length > 100_000 || jobDescription.length > 40_000) {
+      return res.status(413).json({
+        success: false,
+        message: "Resume text or job description is too large to analyse.",
+      });
+    }
+
+    const analysis = analyzeJobMatchLocally(resumeText, jobDescription);
 
     const savedAnalysis = await prisma.jobMatchAnalysis.create({
       data: {

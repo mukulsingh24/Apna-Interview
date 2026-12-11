@@ -1,62 +1,18 @@
 import { Router } from "express";
 import prisma from "../lib/prisma";
+import { verifyFirebaseToken, type AuthRequest } from "../middleware/auth.middleware";
 
 const router = Router();
 
-router.post("/", async (req, res) => {
+router.use(verifyFirebaseToken);
+
+router.get("/", async (req: AuthRequest, res) => {
   try {
-    const {
-      firebaseUid,
-      fileName,
-      atsScore,
-      summary,
-      strengths,
-      weaknesses,
-      missingSections,
-      suggestions,
-    } = req.body;
-
-    if (!firebaseUid) {
-      return res.status(400).json({
-        success: false,
-        message: "Firebase UID is required.",
-      });
-    }
-
-    const analysis = await prisma.resumeAnalysis.create({
-      data: {
-        firebaseUid,
-        fileName,
-        atsScore,
-        summary,
-        strengths,
-        weaknesses,
-        missingSections,
-        suggestions,
-      },
-    });
-
-    return res.status(201).json({
-      success: true,
-      analysis,
-    });
-  } catch (error) {
-    console.error("Save resume analysis error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to save resume analysis.",
-    });
-  }
-});
-
-router.get("/:firebaseUid", async (req, res) => {
-  try {
-    const { firebaseUid } = req.params;
+    if (!req.user) return res.status(401).json({ success: false, message: "Unauthorized." });
 
     const analyses = await prisma.resumeAnalysis.findMany({
       where: {
-        firebaseUid,
+        firebaseUid: req.user.uid,
       },
       orderBy: {
         createdAt: "desc",
@@ -77,13 +33,13 @@ router.get("/:firebaseUid", async (req, res) => {
   }
 });
 
-router.get("/:firebaseUid/latest", async (req, res) => {
+router.get("/latest", async (req: AuthRequest, res) => {
   try {
-    const { firebaseUid } = req.params;
+    if (!req.user) return res.status(401).json({ success: false, message: "Unauthorized." });
 
     const analysis = await prisma.resumeAnalysis.findFirst({
       where: {
-        firebaseUid,
+        firebaseUid: req.user.uid,
       },
       orderBy: {
         createdAt: "desc",

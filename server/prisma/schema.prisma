@@ -29,6 +29,8 @@ model ResumeAnalysis {
   missingSections Json
   suggestions     Json
   createdAt       DateTime @default(now())
+
+  @@index([firebaseUid, createdAt])
 }
 
 model JobMatchAnalysis {
@@ -45,6 +47,8 @@ model JobMatchAnalysis {
   strengths        Json
   suggestions      Json
   createdAt        DateTime @default(now())
+
+  @@index([firebaseUid, createdAt])
 }
 
 model InterviewSession {
@@ -61,4 +65,6 @@ model InterviewSession {
   status          String   @default("IN_PROGRESS")
   createdAt       DateTime @default(now())
   completedAt     DateTime?
+
+  @@index([firebaseUid, status, completedAt])
 }

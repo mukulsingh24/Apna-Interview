@@ -18,10 +18,10 @@ type UpcomingFeature = {
 const upcomingFeatures: UpcomingFeature[] = [
   {
     icon: FiMessageCircle,
-    title: "Personalized AI Career Coach",
+    title: "Orbit Career Coach",
     description:
       "Chat with an AI career assistant that understands your profile, skills, resume, and target role to provide personalized career guidance.",
-    badge: "Coming Soon",
+    badge: "Available now",
   },
   {
     icon: FiVideo,

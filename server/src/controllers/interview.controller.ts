@@ -18,39 +18,40 @@ export const startInterview = async (
       });
     }
 
-    const {
-      targetRole,
-      difficulty,
-      interviewType,
-      totalQuestions,
-    } = req.body;
+    const { targetRole, difficulty, interviewType, totalQuestions } = req.body;
+    const cleanRole = typeof targetRole === "string" ? targetRole.trim().slice(0, 120) : "";
+    const cleanDifficulty = typeof difficulty === "string" ? difficulty : "";
+    const cleanInterviewType = typeof interviewType === "string" ? interviewType : "";
+    const questionCount = Number(totalQuestions);
 
     if (
-      !targetRole ||
-      !difficulty ||
-      !interviewType ||
-      !totalQuestions
+      !cleanRole ||
+      !["Easy", "Medium", "Hard"].includes(cleanDifficulty) ||
+      !["Technical", "Behavioral", "Mixed"].includes(cleanInterviewType) ||
+      !Number.isInteger(questionCount) ||
+      questionCount < 3 ||
+      questionCount > 10
     ) {
       return res.status(400).json({
         success: false,
-        message: "All interview settings are required.",
+        message: "Choose a role, valid interview settings, and between 3 and 10 questions.",
       });
     }
 
     const generatedQuestions = await GenerateInterviewQuestions(
-      targetRole,
-      difficulty,
-      interviewType,
-      totalQuestions,
+      cleanRole,
+      cleanDifficulty,
+      cleanInterviewType,
+      questionCount,
     );
 
     const session = await prisma.interviewSession.create({
       data: {
         firebaseUid: req.user.uid,
-        targetRole,
-        difficulty,
-        interviewType,
-        totalQuestions,
+        targetRole: cleanRole,
+        difficulty: cleanDifficulty,
+        interviewType: cleanInterviewType,
+        totalQuestions: questionCount,
         questions: generatedQuestions.questions,
         status: "IN_PROGRESS",
       },
@@ -85,7 +86,7 @@ export const completeInterview = async (
     const sessionId = Number(req.params.id);
     const { answers } = req.body;
 
-    if (!sessionId || !answers || !Array.isArray(answers)) {
+    if (!Number.isInteger(sessionId) || sessionId <= 0 || !answers || !Array.isArray(answers)) {
       return res.status(400).json({
         success: false,
         message: "Session ID and interview answers are required.",
@@ -106,11 +107,56 @@ export const completeInterview = async (
       });
     }
 
+    if (session.status === "COMPLETED") {
+      return res.status(409).json({
+        success: false,
+        message: "This interview has already been completed.",
+      });
+    }
+
+    const storedQuestions = Array.isArray(session.questions) ? session.questions : [];
+    const validQuestions = storedQuestions.filter(
+      (question): question is { id: number; question: string } =>
+        typeof question === "object" &&
+        question !== null &&
+        "id" in question &&
+        "question" in question &&
+        typeof question.id === "number" &&
+        typeof question.question === "string",
+    );
+    const cleanAnswers = answers
+      .filter(
+        (answer): answer is { questionId: number; answer: string } =>
+          typeof answer === "object" &&
+          answer !== null &&
+          "questionId" in answer &&
+          "answer" in answer &&
+          typeof answer.questionId === "number" &&
+          typeof answer.answer === "string" &&
+          answer.answer.trim().length > 0,
+      )
+      .map((answer) => {
+        const question = validQuestions.find((item) => item.id === answer.questionId);
+        return question
+          ? { questionId: question.id, question: question.question, answer: answer.answer.trim().slice(0, 6000) }
+          : null;
+      })
+      .filter((answer): answer is { questionId: number; question: string; answer: string } => Boolean(answer));
+
+    const uniqueAnswers = [...new Map(cleanAnswers.map((answer) => [answer.questionId, answer])).values()];
+
+    if (uniqueAnswers.length !== validQuestions.length) {
+      return res.status(400).json({
+        success: false,
+        message: "Please answer every generated interview question before scoring.",
+      });
+    }
+
     const evaluation = await EvaluateInterview(
       session.targetRole,
       session.difficulty,
       session.interviewType,
-      answers,
+      uniqueAnswers,
     );
 
     const updatedSession = await prisma.interviewSession.update({
@@ -118,7 +164,7 @@ export const completeInterview = async (
         id: session.id,
       },
       data: {
-        answers,
+        answers: uniqueAnswers,
         feedback: evaluation,
         overallScore: evaluation.overallScore,
         status: "COMPLETED",

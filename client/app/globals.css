@@ -5,16 +5,16 @@
   --font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jbmono), ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #f6f7f9;
-  --color-surface: #ffffff;
-  --color-ink: #0b0d12;
-  --color-ink-soft: #4b5160;
-  --color-muted: #6b7280;
-  --color-border: #e7e9ee;
+  --color-canvas: #f7f6f1;
+  --color-surface: #fffdf8;
+  --color-ink: #102a43;
+  --color-ink-soft: #45616d;
+  --color-muted: #71838a;
+  --color-border: #dce5e1;
 
-  --color-primary: #5046e5;
-  --color-primary-dark: #3f37c9;
-  --color-primary-soft: #eef0ff;
+  --color-primary: #0d9488;
+  --color-primary-dark: #0f766e;
+  --color-primary-soft: #ddf7ef;
 
   --color-success: #16a34a;
   --color-success-soft: #ecfdf3;
@@ -31,6 +31,16 @@ body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-body);
+}
+
+body::before {
+  background-image: linear-gradient(rgba(16, 42, 67, 0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(16, 42, 67, 0.025) 1px, transparent 1px);
+  background-size: 38px 38px;
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: fixed;
+  z-index: -1;
 }
 
 .font-display {
@@ -69,4 +79,13 @@ body {
 
 .animate-fade-up {
   animation: fade-up 0.45s ease both;
+}
+
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+.animate-float-soft {
+  animation: float-soft 5s ease-in-out infinite;
 }

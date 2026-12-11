@@ -21,9 +21,9 @@ const features: Feature[] = [
   },
   {
     icon: FiActivity,
-    title: "ATS Compatibility Score",
+    title: "Explainable ATS Score",
     description:
-      "See how applicant tracking systems actually read your resume, scored out of 100 with a full section breakdown.",
+      "See how applicant tracking systems read your resume, scored out of 100 with a reproducible section-based rubric.",
   },
   {
     icon: FiTarget,
@@ -33,9 +33,9 @@ const features: Feature[] = [
   },
   {
     icon: FiEdit3,
-    title: "AI Rewrite Suggestions",
+    title: "Practical Edit Suggestions",
     description:
-      "Get line-by-line rewrites that turn vague bullet points into achievement-driven statements.",
+      "Get focused suggestions that turn vague bullets into evidence-led statements without inventing experience.",
   },
   {
     icon: FiMic,
