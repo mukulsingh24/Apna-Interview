@@ -1,6 +1,6 @@
 import { Response } from "express";
 import { AuthRequest } from "../middleware/auth.middleware.js";
-import store from "../config/store.js";
+import prisma from "../config/prisma.js";
 import {
   GenerateInterviewQuestions,
   EvaluateInterview,
@@ -45,7 +45,7 @@ export const startInterview = async (
       questionCount,
     );
 
-    const session = await store.interviewSession.create({
+    const session = await prisma.interviewSession.create({
       data: {
         firebaseUid: req.user.uid,
         targetRole: cleanRole,
@@ -93,7 +93,7 @@ export const completeInterview = async (
       });
     }
 
-    const session = await store.interviewSession.findFirst({
+    const session = await prisma.interviewSession.findFirst({
       where: {
         id: sessionId,
         firebaseUid: req.user.uid,
@@ -159,7 +159,7 @@ export const completeInterview = async (
       uniqueAnswers,
     );
 
-    const updatedSession = await store.interviewSession.update({
+    const updatedSession = await prisma.interviewSession.update({
       where: {
         id: session.id,
       },
@@ -199,7 +199,7 @@ export const getInterviewHistory = async (
       });
     }
 
-    const history = await store.interviewSession.findMany({
+    const history = await prisma.interviewSession.findMany({
       where: {
         firebaseUid: req.user.uid,
         status: "COMPLETED",

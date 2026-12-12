@@ -1,0 +1,8 @@
+**/.env*
+**/confidential/**
+**/*.pem
+client/public/vision/**
+outputs/**
+**/dist/**
+**/.next/**
+**/node_modules/**

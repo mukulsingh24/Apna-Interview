@@ -27,15 +27,15 @@ const upcomingFeatures: UpcomingFeature[] = [
     icon: FiVideo,
     title: "AI Video Interviews",
     description:
-      "Experience realistic mock interviews with camera-enabled sessions designed to simulate real technical and HR interview environments.",
-    badge: "Planned",
+      "Use the live camera preview and face tracking to stay in frame while you practise. Video stays on your device.",
+    badge: "Available now",
   },
   {
     icon: FiMic,
     title: "Voice-Based Interviews",
     description:
-      "Answer interview questions naturally using your voice and receive AI-powered feedback on your responses and communication.",
-    badge: "Coming Soon",
+      "Listen to each question, answer aloud and check your transcript before submitting it for feedback.",
+    badge: "Available now",
   },
   {
     icon: FiBarChart2,

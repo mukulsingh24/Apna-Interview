@@ -41,7 +41,7 @@ const features: Feature[] = [
     icon: FiMic,
     title: "Interview Preparation",
     description:
-      "Practice with role-specific questions and get feedback on clarity, structure, and confidence.",
+      "Answer role-specific questions aloud with an AI interviewer, live camera preview and feedback on your answers.",
   },
   {
     icon: FiTrendingUp,

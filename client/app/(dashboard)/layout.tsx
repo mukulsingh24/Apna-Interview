@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { auth } from "@/app/firebase/firebase";
 import Navbar from "@/components/dashboard/Navbar";
 import CareerCoach from "@/components/dashboard/CareerCoach";
@@ -13,6 +13,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }>) {
   const router = useRouter();
+  const pathname = usePathname();
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export default function DashboardLayout({
       <Navbar />
 
       {children}
-      <CareerCoach />
+      {pathname !== "/interview" && <CareerCoach />}
     </div>
   );
 }

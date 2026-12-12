@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState } from "react";
+import { FiMaximize, FiVideoOff } from "react-icons/fi";
+import type { FaceDetector } from "@mediapipe/tasks-vision";
+
+export default function Camera() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState("Waiting for camera permission");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const video = videoRef.current!;
+    const frame = frameRef.current!;
+    let stream: MediaStream | undefined;
+    let detector: FaceDetector | undefined;
+    let timer: number | undefined;
+    let disposed = false;
+    let lastFrame = -1;
+
+    function release() {
+      disposed = true;
+      window.clearInterval(timer);
+      stream?.getTracks().forEach(track => track.stop());
+      video.srcObject = null;
+      detector?.close();
+      detector = undefined;
+    }
+
+    function detect() {
+      if (!detector || video.readyState < 2 || lastFrame === video.currentTime) return;
+      lastFrame = video.currentTime;
+      const { videoWidth: w, videoHeight: h, clientWidth, clientHeight } = video;
+      if (!clientWidth || !clientHeight) return;
+      try {
+        const box = detector.detectForVideo(video, performance.now()).detections[0]?.boundingBox;
+        frame.hidden = !box;
+        if (!box) {
+          setStatus("Move into view");
+          return;
+        }
+        // Both layers mirror together. Account for the crop from object-fit: cover.
+        const scale = Math.max(clientWidth / w, clientHeight / h);
+        const x = (clientWidth - w * scale) / 2 + box.originX * scale;
+        const y = (clientHeight - h * scale) / 2 + box.originY * scale;
+        const width = box.width * scale;
+        const height = box.height * scale;
+        frame.style.transform = `translate(${x}px, ${y}px)`;
+        frame.style.width = width + "px";
+        frame.style.height = height + "px";
+        setStatus(x < 0 || y < 0 || x + width > clientWidth || y + height > clientHeight
+          ? "Move toward the centre" : "Face in frame");
+      } catch {
+        window.clearInterval(timer);
+        frame.hidden = true;
+        setStatus("Tracking unavailable");
+      }
+    }
+
+    async function start() {
+      try {
+        const media = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } },
+          audio: false,
+        });
+        if (disposed) {
+          media.getTracks().forEach(track => track.stop());
+          return;
+        }
+        stream = media;
+        media.getVideoTracks()[0].onended = () => {
+          if (disposed) return;
+          release();
+          setError("Camera disconnected. Turn video off and on to retry.");
+        };
+        video.srcObject = stream;
+        await video.play();
+      } catch (cause) {
+        if (disposed) return;
+        release();
+        setError(cause instanceof DOMException && cause.name === "NotAllowedError"
+          ? "Allow camera access in site settings, then turn video off and on."
+          : "Camera unavailable. Check your device, then turn video off and on.");
+        return;
+      }
+      if (disposed) return;
+      setStatus("Starting face tracking");
+      try {
+        const { FaceDetector, FilesetResolver } = await import("@mediapipe/tasks-vision");
+        const files = await FilesetResolver.forVisionTasks("/vision");
+        if (disposed) return;
+        const model = await FaceDetector.createFromOptions(files, {
+          baseOptions: { modelAssetPath: "/blaze_face_short_range.tflite" },
+          runningMode: "VIDEO",
+          minDetectionConfidence: 0.55,
+        });
+        if (disposed) return model.close();
+        detector = model;
+        timer = window.setInterval(detect, 100);
+      } catch {
+        if (!disposed) setStatus("Tracking unavailable");
+      }
+    }
+
+    void start();
+    window.addEventListener("pagehide", release);
+    return () => {
+      window.removeEventListener("pagehide", release);
+      release();
+    };
+  }, []);
+
+  return (
+    <>
+      <div className="absolute inset-0 -scale-x-100">
+        <video ref={videoRef} autoPlay playsInline muted aria-label="Your camera preview" className="h-full w-full object-cover" />
+        <div ref={frameRef} hidden className="absolute left-0 top-0 transition-[transform,width,height] duration-100">
+          {["left-0 top-0 rounded-tl-lg border-l-2 border-t-2", "right-0 top-0 rounded-tr-lg border-r-2 border-t-2",
+            "bottom-0 left-0 rounded-bl-lg border-b-2 border-l-2", "bottom-0 right-0 rounded-br-lg border-b-2 border-r-2"]
+            .map(position => <span key={position} className={`absolute h-5 w-5 border-[#70ffdf] drop-shadow ${position}`} />)}
+        </div>
+      </div>
+      {error ? <div role="alert" className="relative max-w-xs px-5 text-center text-sm leading-6"><FiVideoOff className="mx-auto mb-3" size={28} />{error}</div>
+        : <span className="absolute right-4 top-4 flex items-center gap-2 rounded-full bg-slate-950/70 px-3 py-2 text-xs font-semibold text-white">
+            <FiMaximize className="text-teal-200" />{status}
+          </span>}
+    </>
+  );
+}

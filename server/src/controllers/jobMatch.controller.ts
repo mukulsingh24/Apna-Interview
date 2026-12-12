@@ -1,7 +1,7 @@
 import { Response } from "express";
 import { analyzeJobMatchLocally } from "../services/ats.service.js";
 import { AuthRequest } from "../middleware/auth.middleware.js";
-import store from "../config/store.js";
+import prisma from "../config/prisma.js";
 
 export const analyzeJobMatch = async (
   req: AuthRequest,
@@ -33,7 +33,7 @@ export const analyzeJobMatch = async (
 
     const analysis = analyzeJobMatchLocally(resumeText, jobDescription);
 
-    const savedAnalysis = await store.jobMatchAnalysis.create({
+    const savedAnalysis = await prisma.jobMatchAnalysis.create({
       data: {
         firebaseUid: req.user.uid,
         jobDescription,
@@ -73,7 +73,7 @@ export const getJobMatchHistory = async (
       });
     }
 
-    const history = await store.jobMatchAnalysis.findMany({
+    const history = await prisma.jobMatchAnalysis.findMany({
       where: {
         firebaseUid: req.user.uid,
       },

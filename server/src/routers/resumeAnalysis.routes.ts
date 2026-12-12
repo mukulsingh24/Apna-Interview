@@ -1,5 +1,5 @@
 import { Router } from "express";
-import store from "../config/store.js";
+import prisma from "../config/prisma.js";
 import { verifyFirebaseToken, type AuthRequest } from "../middleware/auth.middleware.js";
 
 const router = Router();
@@ -10,7 +10,7 @@ router.get("/", async (req: AuthRequest, res) => {
   try {
     if (!req.user) return res.status(401).json({ success: false, message: "Unauthorized." });
 
-    const analyses = await store.resumeAnalysis.findMany({
+    const analyses = await prisma.resumeAnalysis.findMany({
       where: {
         firebaseUid: req.user.uid,
       },
@@ -37,7 +37,7 @@ router.get("/latest", async (req: AuthRequest, res) => {
   try {
     if (!req.user) return res.status(401).json({ success: false, message: "Unauthorized." });
 
-    const analysis = await store.resumeAnalysis.findFirst({
+    const analysis = await prisma.resumeAnalysis.findFirst({
       where: {
         firebaseUid: req.user.uid,
       },

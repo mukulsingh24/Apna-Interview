@@ -11,13 +11,13 @@ A modern career-preparation studio for resume ATS reviews, job matching, intervi
 Next.js on Vercel
   └─ Firebase Authentication issues an ID token
        └─ Express API on Vercel verifies the token with Firebase Admin
-            └─ Cloud Firestore (asia-south1) stores per-user data
+            └─ Apna Interview Supabase Postgres stores per-user data
 ```
 
 - Authentication is hosted by **Firebase Authentication**.
 - The backend is the Express API in `server/`, deployed as a Vercel serverless function.
-- Persistent application data is stored in **Cloud Firestore**, not Supabase or PostgreSQL. This removes the Supabase free-tier inactive-project pause from the product path.
-- Firestore rules deny browser-level database access. The API verifies the user token and scopes every read and write to that user.
+- Persistent application data is stored in **Apna Interview's Supabase Postgres** database. The deleted Archscale Supabase project is not used anywhere in this application.
+- The API verifies the Firebase user token and scopes every database read and write to that user.
 - Resume ATS and job-match scoring are deterministic local server logic; PDFs and resumes are not sent to an LLM for scoring.
 - Interview generation, evaluation, and Orbit career coach use Gemini Flash Lite through a server-only, API-restricted key. If a provider is unavailable, quality local fallbacks keep practice flows usable. `GROQ_API_KEY` remains an optional alternate provider.
 
@@ -26,10 +26,18 @@ Next.js on Vercel
 - Modern Career Studio UI with dashboard, activity, profile, responsive navigation, and Orbit coach.
 - Explainable ATS scoring with section, contact, skill, evidence, action-verb, and measurable-result checks.
 - Resume-to-job matching with matched/missing skills, role terms, and concrete recommendations.
-- Timed mock interviews with technical, behavioral, and mixed modes, difficulty settings, answer drafts, review, scorecards, and history.
+- Timed voice interviews with spoken questions, live transcription, a mirrored camera preview, and on-device face tracking. Completed interviews retain the existing transcript review, scorecards and history.
+
 - Firebase email/password and Google authentication.
 - User-isolated profile, resume, job-match, and interview history.
 
+### Voice interview
+
+Open `/interview` on HTTPS or localhost and select **Start voice interview**. Allow camera and microphone access. The interviewer reads each question using browser speech synthesis. When the status changes to **Listening**, respond aloud. Editing the transcript mutes dictation. Select **Unmute** to continue speaking. Browser speech services may process audio remotely. Where speech recognition is unavailable, type your answer.
+
+**Video off** releases the camera. **End** stops playback, dictation and video. Incomplete sessions can resume on the same page. Scoring uses the submitted answers only. The video and face coordinates stay in the browser.
+
+The client serves the [MediaPipe BlazeFace short-range model](https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite) locally. The npm dev and build scripts copy the matching WebAssembly runtime from `@mediapipe/tasks-vision` into `public/vision`.
 ## Local development
 
 ### Frontend
@@ -71,6 +79,7 @@ NEXT_PUBLIC_API_URL=http://localhost:5050
 ```env
 PORT=5050
 CLIENT_ORIGIN=http://localhost:3000
+DATABASE_URL=postgresql://postgres.<apna-interview-project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?pgbouncer=true
 FIREBASE_PROJECT_ID=...
 FIREBASE_CLIENT_EMAIL=...
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
@@ -93,6 +102,6 @@ cd client && npm run lint && npm run build
 
 ## Deployment notes
 
-The Vercel frontend project uses `client` as its root directory. The separate API project uses `server` as its root directory. Both track `main` for production deployments. Production environment variables are configured in each Vercel project; Firebase Admin credentials are stored only as Vercel secrets, never in Git.
+The Vercel frontend project uses `client` as its root directory. The separate API project uses `server` as its root directory. Both track `main` for production deployments. Production environment variables are configured in each Vercel project; the Apna Interview `DATABASE_URL` and Firebase Admin credentials are stored only as Vercel secrets, never in Git.
 
 For a new production domain, add it to Firebase Authentication's Authorized Domains and update the API's `CLIENT_ORIGIN` secret.

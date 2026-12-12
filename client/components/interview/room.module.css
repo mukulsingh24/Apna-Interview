@@ -1,0 +1,68 @@
+.interviewer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(1rem, 2vw, 1.65rem);
+  border-radius: 1.5rem;
+  color: white;
+  background: radial-gradient(ellipse at 50% 35%, #194e61, transparent 66%), #0d253d;
+}
+
+.orb {
+  display: flex;
+  width: clamp(5rem, 13vh, 8rem);
+  aspect-ratio: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 4%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 20%, #95ffeb, #2abda7 45%, #16577c 83%);
+  box-shadow: inset 0 -2px 6px #a3fff6aa, 0 0 0 7px #7affdf16, 0 0 0 16px #7affdf09, 0 0 65px #00e2c540;
+}
+
+.orb i {
+  width: 4%;
+  border-radius: 1rem;
+  background: white;
+  transform: scaleY(.55);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(.35rem, 1vw, .75rem);
+  padding: 1rem 0;
+}
+
+.controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: .8rem clamp(.65rem, 2vw, 1.6rem);
+  border-radius: 2rem;
+  font-weight: 700;
+  font-size: clamp(.75rem, 2vw, .875rem);
+  background: white;
+  border: 1px solid #d4e2df;
+}
+
+.controls svg { font-size: 1.1rem; }
+.controls button[aria-pressed="true"] { background: #19364c; color: white; }
+.controls button:last-child { color: white; background: #ce303d; border-color: #ce303d; }
+.controls button:hover { filter: brightness(.92); }
+.controls button, .interviewer button { cursor: pointer; }
+
+@media (min-width: 768px) {
+  .interviewer { min-height: clamp(320px, 43vh, 480px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .orb[data-speaking="true"] i { animation: speak .65s ease-in-out infinite alternate; }
+  @keyframes speak {
+    0% { transform: scaleY(.3); }
+    65% { transform: scaleY(1.1); }
+    100% { transform: scaleY(.6); }
+  }
+}

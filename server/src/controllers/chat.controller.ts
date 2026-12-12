@@ -1,5 +1,5 @@
 import { Response } from "express";
-import store from "../config/store.js";
+import prisma from "../config/prisma.js";
 import { AuthRequest } from "../middleware/auth.middleware.js";
 import { generateCareerCoachReply, type CareerCoachMessage } from "../services/api.service.js";
 
@@ -35,16 +35,16 @@ export const chatWithCareerCoach = async (req: AuthRequest, res: Response) => {
     }
 
     const [profile, resume, jobMatch, interview] = await Promise.all([
-      store.profile.findUnique({ where: { firebaseUid: req.user.uid } }),
-      store.resumeAnalysis.findFirst({
+      prisma.profile.findUnique({ where: { firebaseUid: req.user.uid } }),
+      prisma.resumeAnalysis.findFirst({
         where: { firebaseUid: req.user.uid },
         orderBy: { createdAt: "desc" },
       }),
-      store.jobMatchAnalysis.findFirst({
+      prisma.jobMatchAnalysis.findFirst({
         where: { firebaseUid: req.user.uid },
         orderBy: { createdAt: "desc" },
       }),
-      store.interviewSession.findFirst({
+      prisma.interviewSession.findFirst({
         where: { firebaseUid: req.user.uid, status: "COMPLETED" },
         orderBy: { completedAt: "desc" },
       }),

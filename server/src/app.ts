@@ -7,7 +7,7 @@ import jobMatchRoutes from "./routers/jobMatch.routes.js";
 import profileRoutes from "./routers/profile.routes.js";
 import resumeAnalysisRoutes from "./routers/resumeAnalysis.routes.js";
 import resumeRoutes from "./routers/resume.routes.js";
-import { verifyDatabaseConnection } from "./config/store.js";
+import prisma from "./config/prisma.js";
 
 dotenv.config();
 
@@ -23,13 +23,13 @@ app.use(
 );
 
 app.get("/", (_req, res) => {
-  res.json({ service: "apna-interview-api", status: "ok", database: "firestore" });
+  res.json({ service: "apna-interview-api", status: "ok", database: "supabase-postgres" });
 });
 
 app.get("/health", async (_req, res) => {
   try {
-    await verifyDatabaseConnection();
-    res.status(200).json({ status: "ok", database: "firestore" });
+    await prisma.$queryRaw`SELECT 1`;
+    res.status(200).json({ status: "ok", database: "supabase-postgres" });
   } catch {
     res.status(503).json({ status: "degraded", database: "unavailable" });
   }
