@@ -129,7 +129,7 @@ function hasPhrase(text: string, phrase: string) {
   return expression.test(text);
 }
 
-function findSkills(text: string) {
+export function findSkills(text: string) {
   const content = normalise(text);
   return SKILLS.filter((skill) => skill.aliases.some((alias) => hasPhrase(content, alias))).map(
     (skill) => skill.name,
@@ -149,7 +149,7 @@ function unique<T>(values: T[]) {
   return [...new Set(values)];
 }
 
-function extractKeywords(text: string, excluded: string[] = []) {
+export function extractKeywords(text: string, excluded: string[] = []) {
   const excludedTerms = new Set(excluded.map((term) => term.toLowerCase()));
   const counts = new Map<string, number>();
 
