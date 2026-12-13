@@ -43,17 +43,13 @@ export default function ProfilePage() {
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(
-            data.message || "Failed to load profile.",
-          );
+          throw new Error(data.message || "Failed to load profile.");
         }
 
         if (data.profile) {
           setFullName(data.profile.fullName || "");
           setTargetRole(data.profile.targetRole || "");
-          setExperienceLevel(
-            data.profile.experienceLevel || "",
-          );
+          setExperienceLevel(data.profile.experienceLevel || "");
           setEducation(data.profile.education || "");
 
           setSkills(
@@ -64,9 +60,7 @@ export default function ProfilePage() {
         }
       } catch (error) {
         setError(
-          error instanceof Error
-            ? error.message
-            : "Failed to load profile.",
+          error instanceof Error ? error.message : "Failed to load profile.",
         );
       } finally {
         setLoading(false);
@@ -120,17 +114,13 @@ export default function ProfilePage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.message || "Failed to save profile.",
-        );
+        throw new Error(data.message || "Failed to save profile.");
       }
 
       setMessage("Profile saved successfully.");
     } catch (error) {
       setError(
-        error instanceof Error
-          ? error.message
-          : "Failed to save profile.",
+        error instanceof Error ? error.message : "Failed to save profile.",
       );
     } finally {
       setSaving(false);
@@ -143,9 +133,7 @@ export default function ProfilePage() {
         <div className="flex flex-col items-center gap-3">
           <div className="h-7 w-7 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
 
-          <p className="text-sm text-slate-500">
-            Loading profile...
-          </p>
+          <p className="text-sm text-slate-500">Loading profile...</p>
         </div>
       </main>
     );
@@ -154,20 +142,20 @@ export default function ProfilePage() {
   return (
     <main className="px-6 py-10 lg:px-10">
       <div className="mx-auto max-w-4xl">
-        <div className="mb-8">
-          <p className="text-sm font-medium text-indigo-600">
-            Your Profile
-          </p>
-
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
-            Profile Settings
-          </h1>
-
-          <p className="mt-2 text-slate-500">
-            Manage your professional information and career
-            preferences.
-          </p>
-        </div>
+        <header className="banner mb-6">
+          <p>Profile</p>
+          <h1>Your career profile</h1>
+          <span>Give your coach context about your goals and experience.</span>
+          <progress
+            aria-label="Profile completion"
+            value={
+              [fullName, targetRole, experienceLevel, skills].filter(Boolean)
+                .length
+            }
+            max={4}
+            className="mt-5 block h-2 w-full max-w-xs accent-lime-300"
+          />
+        </header>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <div className="grid gap-6 md:grid-cols-2">
@@ -219,9 +207,7 @@ export default function ProfilePage() {
 
               <select
                 value={experienceLevel}
-                onChange={(e) =>
-                  setExperienceLevel(e.target.value)
-                }
+                onChange={(e) => setExperienceLevel(e.target.value)}
                 className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
               >
                 <option value="">Select experience level</option>
@@ -249,9 +235,7 @@ export default function ProfilePage() {
           </div>
 
           <div className="mt-6">
-            <label className="text-sm font-medium text-slate-700">
-              Skills
-            </label>
+            <label className="text-sm font-medium text-slate-700">Skills</label>
 
             <textarea
               value={skills}

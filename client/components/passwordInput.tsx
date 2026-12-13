@@ -25,14 +25,11 @@ export default function PasswordInput({
       />
       <button
         type="button"
+        aria-label={showPassword ? "Hide password" : "Show password"}
         onClick={() => setShowPassword(!showPassword)}
         className="absolute inset-y-0 right-4 flex items-center text-gray-500 hover:text-gray-700"
       >
-        {showPassword ? (
-          <FaEyeSlash size={18}/>
-        ) : (
-          <FaEye size={18}/>
-        )}
+        {showPassword ? <FaEyeSlash size={18} /> : <FaEye size={18} />}
       </button>
     </div>
   );

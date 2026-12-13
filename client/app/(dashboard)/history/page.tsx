@@ -20,8 +20,8 @@ type JobMatchActivity = {
 
 type InterviewActivity = {
   id: string;
-  role?: string;
-  score?: number;
+  targetRole?: string;
+  overallScore?: number | null;
   createdAt: string;
 };
 
@@ -36,6 +36,10 @@ type Activity = {
 
 export default function HistoryPage() {
   const [activities, setActivities] = useState<Activity[]>([]);
+  const [filter, setFilter] = useState("all");
+  const visible = activities.filter(
+    (a) => filter === "all" || a.type === filter,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -51,68 +55,59 @@ export default function HistoryPage() {
 
         const [resumeResponse, jobMatchResponse, interviewResponse] =
           await Promise.all([
-            fetch(
-              `${process.env.NEXT_PUBLIC_API_URL}/api/resume/history`,
-              {
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                },
+            fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/resume/history`, {
+              headers: {
+                Authorization: `Bearer ${token}`,
               },
-            ),
-            fetch(
-              `${process.env.NEXT_PUBLIC_API_URL}/api/job-match/history`,
-              {
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                },
+            }),
+            fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/job-match/history`, {
+              headers: {
+                Authorization: `Bearer ${token}`,
               },
-            ),
-            fetch(
-              `${process.env.NEXT_PUBLIC_API_URL}/api/interview/history`,
-              {
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                },
+            }),
+            fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/interview/history`, {
+              headers: {
+                Authorization: `Bearer ${token}`,
               },
-            ),
+            }),
           ]);
 
         const resumeData = await resumeResponse.json();
         const jobMatchData = await jobMatchResponse.json();
         const interviewData = await interviewResponse.json();
 
-        const resumeActivities: Activity[] = (
-          resumeData.history || []
-        ).map((item: ResumeActivity) => ({
-          id: `resume-${item.id}`,
-          type: "resume",
-          title: "Resume Analyzed",
-          subtitle: item.fileName || "Resume",
-          score: item.atsScore,
-          createdAt: item.createdAt,
-        }));
+        const resumeActivities: Activity[] = (resumeData.history || []).map(
+          (item: ResumeActivity) => ({
+            id: `resume-${item.id}`,
+            type: "resume",
+            title: "Resume Analyzed",
+            subtitle: item.fileName || "Resume",
+            score: item.atsScore,
+            createdAt: item.createdAt,
+          }),
+        );
 
-        const jobActivities: Activity[] = (
-          jobMatchData.history || []
-        ).map((item: JobMatchActivity) => ({
-          id: `job-${item.id}`,
-          type: "job",
-          title: "Job Match Analyzed",
-          subtitle: "Resume compared with job description",
-          score: item.atsScore,
-          createdAt: item.createdAt,
-        }));
+        const jobActivities: Activity[] = (jobMatchData.history || []).map(
+          (item: JobMatchActivity) => ({
+            id: `job-${item.id}`,
+            type: "job",
+            title: "Job Match Analyzed",
+            subtitle: "Resume compared with job description",
+            score: item.atsScore,
+            createdAt: item.createdAt,
+          }),
+        );
 
         const interviewActivities: Activity[] = (
           interviewData.history || []
         ).map((item: InterviewActivity) => ({
           id: `interview-${item.id}`,
           type: "interview",
-          title: "Interview Practice",
-          subtitle: item.role
-            ? `${item.role} interview`
+          title: "Interview Prep",
+          subtitle: item.targetRole
+            ? `${item.targetRole} interview`
             : "Interview preparation session",
-          score: item.score,
+          score: item.overallScore ?? undefined,
           createdAt: item.createdAt,
         }));
 
@@ -122,8 +117,7 @@ export default function HistoryPage() {
           ...interviewActivities,
         ].sort(
           (a, b) =>
-            new Date(b.createdAt).getTime() -
-            new Date(a.createdAt).getTime(),
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
         );
 
         setActivities(combinedActivities);
@@ -143,9 +137,7 @@ export default function HistoryPage() {
       <main className="flex min-h-[80vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <div className="h-7 w-7 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
-          <p className="text-sm text-slate-500">
-            Loading activity history...
-          </p>
+          <p className="text-sm text-slate-500">Loading activity history...</p>
         </div>
       </main>
     );
@@ -154,19 +146,26 @@ export default function HistoryPage() {
   return (
     <main className="px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <div className="mx-auto max-w-5xl">
-        <div className="mb-8">
-          <p className="text-sm font-medium text-indigo-600">
-            Your Activity
-          </p>
-
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
-            Activity History
-          </h1>
-
-          <p className="mt-2 text-slate-500">
-            Track your resume analyses, job matches, and interview
-            preparation sessions.
-          </p>
+        <header className="banner mb-6">
+          <p>History</p>
+          <h1>Your activity</h1>
+          <span>Review your resume scores, job matches and interviews.</span>
+        </header>
+        <div className="mb-5 flex flex-wrap gap-2">
+          {["all", "resume", "job", "interview"].map((key, i) => (
+            <button
+              key={key}
+              className="filter-chip"
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+            >
+              {
+                ["All activity", "Resume Check", "Job Match", "Interview Prep"][
+                  i
+                ]
+              }
+            </button>
+          ))}
         </div>
 
         {error && (
@@ -176,9 +175,9 @@ export default function HistoryPage() {
         )}
 
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {activities.length > 0 ? (
+          {visible.length > 0 ? (
             <div className="divide-y divide-slate-100">
-              {activities.map((activity) => (
+              {visible.map((activity) => (
                 <div
                   key={activity.id}
                   className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
@@ -227,13 +226,14 @@ export default function HistoryPage() {
                     )}
 
                     <p className="text-xs text-slate-400">
-                      {new Date(
-                        activity.createdAt,
-                      ).toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
+                      {new Date(activity.createdAt).toLocaleDateString(
+                        "en-IN",
+                        {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        },
+                      )}
                     </p>
                   </div>
                 </div>
@@ -245,13 +245,11 @@ export default function HistoryPage() {
                 📊
               </div>
 
-              <p className="mt-4 font-medium text-slate-800">
-                No activity yet
-              </p>
+              <p className="mt-4 font-medium text-slate-800">No activity yet</p>
 
               <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">
-                Your resume analyses, job matches, and interview
-                preparation sessions will appear here.
+                Your resume analyses, job matches, and interview preparation
+                sessions will appear here.
               </p>
 
               <Link
