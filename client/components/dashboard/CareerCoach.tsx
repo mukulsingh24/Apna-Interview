@@ -87,7 +87,7 @@ export default function CareerCoach() {
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-2xl bg-[#191932] px-4 py-3 text-left text-white shadow-[0_18px_45px_-14px_rgba(16,42,67,0.55)] transition hover:-translate-y-0.5 hover:bg-[#163a5f] sm:bottom-7 sm:right-7"
+        className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-2xl bg-[#191932] p-2 sm:px-4 sm:py-3 text-left text-white shadow-[0_18px_45px_-14px_rgba(16,42,67,0.55)] transition hover:-translate-y-0.5 hover:bg-[#163a5f] sm:bottom-7 sm:right-7"
         aria-label="Open Orbit career coach"
       >
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c8ff77] text-[#191932]">
@@ -95,9 +95,7 @@ export default function CareerCoach() {
         </span>
         <span className="hidden pr-1 sm:block">
           <span className="block text-sm font-semibold">Ask Orbit</span>
-          <span className="block text-xs text-white/65">
-            Your career co-pilot
-          </span>
+          <span className="block text-xs text-white/65">Career coach</span>
         </span>
       </button>
     );
@@ -107,7 +105,7 @@ export default function CareerCoach() {
     <section
       id="career-coach"
       aria-label="Orbit career coach"
-      className="fixed bottom-4 right-4 z-50 flex h-[min(680px,calc(100vh-2rem))] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-[1.25rem] border border-[#dfdeef] bg-white shadow-[0_28px_80px_-24px_rgba(16,42,67,0.4)] sm:bottom-7 sm:right-7"
+      className="fixed bottom-4 right-4 z-50 flex h-[min(680px,calc(100dvh-3.5rem))] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-[1.25rem] border border-[#dfdeef] bg-white shadow-[0_28px_80px_-24px_rgba(16,42,67,0.4)] sm:bottom-7 sm:right-7"
     >
       <header className="flex items-center justify-between bg-[#191932] px-5 py-4 text-white">
         <div className="flex items-center gap-3">
@@ -116,7 +114,7 @@ export default function CareerCoach() {
           </span>
           <div>
             <h2 className="font-display text-sm font-bold">Orbit</h2>
-            <p className="text-xs text-white/65">Career co-pilot · online</p>
+            <p className="text-xs text-white/65">Career coach</p>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -150,7 +148,7 @@ export default function CareerCoach() {
             className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
           >
             <p
-              className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 shadow-sm ${
+              className={`max-w-[88%] wrap-anywhere whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 shadow-sm ${
                 message.role === "user"
                   ? "rounded-br-md bg-[#191932] text-white"
                   : "rounded-bl-md border border-[#e1ebe7] bg-white text-[#29434d]"
@@ -188,7 +186,7 @@ export default function CareerCoach() {
             rows={1}
             maxLength={1600}
             placeholder="Ask about your next move…"
-            className="max-h-28 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-5 text-[#19313e] outline-none placeholder:text-[#8ba09a]"
+            className="max-h-28 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-5 text-[#19313e] outline-none placeholder:text-[#8ba09a]"
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();

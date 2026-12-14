@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   FiArrowRight,
+  FiArrowDown,
   FiArrowUpRight,
   FiBriefcase,
   FiFileText,
@@ -53,7 +54,7 @@ const features = [
   {
     title: "Interview Prep",
     icon: FiMic,
-    copy: "Answer questions aloud and get feedback on each answer after the call.",
+    copy: "Practice aloud with follow-up questions based on your answers, then review your score.",
     href: "/interview",
   },
 ];
@@ -97,15 +98,21 @@ export default function Home() {
               <Link className="action" href="/register">
                 Start preparing <FiArrowRight />
               </Link>
-              <a className="text-sm font-bold" href="#tools">
-                Explore tools ?
+              <a
+                className="inline-flex items-center gap-2 text-sm font-bold"
+                href="#tools"
+              >
+                Explore tools <FiArrowDown aria-hidden />
               </a>
             </div>
           </div>
           <div className="sample" id="preview">
             <div className="flex items-center justify-between text-sm">
               <b className="flex items-center gap-2">
-                <FiMic /> Orbit ? AI interviewer
+                <FiMic /> Orbit{" "}
+                <span className="font-normal text-indigo-200">
+                  AI interviewer
+                </span>
               </b>
               <span>Preview</span>
             </div>
@@ -139,12 +146,12 @@ export default function Home() {
           <h2>What would you like to do?</h2>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {features.map(({ title, copy, icon: Icon, href }) => (
-              <Link key={title} className="panel p-6" href={href}>
+              <Link key={title} className="panel group p-6" href={href}>
                 <div className="flex items-center justify-between">
                   <span className="tool-icon">
                     <Icon />
                   </span>
-                  <FiArrowUpRight />
+                  <FiArrowUpRight className="text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </div>
                 <h3 className="mt-8 mb-2 text-xl font-bold">{title}</h3>
                 <p className="text-sm leading-6 text-slate-600">{copy}</p>
@@ -166,7 +173,7 @@ export default function Home() {
               ],
               [
                 "Where do I apply?",
-                "Open a job and choose Apply to continue on the employer?s job board. The match percentage measures resume overlap and cannot predict selection.",
+                "Choose Apply on a listing to open the employer’s job board. After submitting, select Mark as applied in your history.",
               ],
             ].map(([q, a]) => (
               <details key={q}>
@@ -179,7 +186,12 @@ export default function Home() {
       </main>
       <footer className="site-nav border-t border-border">
         <Brand />
-        <Link href="/login">Log in ?</Link>
+        <Link
+          className="inline-flex items-center gap-2 font-semibold"
+          href="/login"
+        >
+          Log in <FiArrowRight aria-hidden />
+        </Link>
       </footer>
     </div>
   );

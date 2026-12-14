@@ -108,7 +108,7 @@ export default function Login() {
           </h1>
 
           <p className="mt-3 text-slate-500">
-            Sign in to continue your preparation journey.
+            Sign in to view your jobs, practice sessions and scores.
           </p>
         </div>
 
@@ -124,8 +124,8 @@ export default function Login() {
         <div className="my-6 flex items-center gap-4">
           <div className="h-px flex-1 bg-slate-200" />
 
-          <span className="text-xs font-medium text-slate-400">
-            OR CONTINUE WITH EMAIL
+          <span className="text-sm font-medium text-ink-soft">
+            or continue with email
           </span>
 
           <div className="h-px flex-1 bg-slate-200" />
@@ -134,6 +134,8 @@ export default function Login() {
         <div className="space-y-4">
           <input
             type="email"
+            autoComplete="email"
+            aria-label="Email address"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email address"
@@ -142,6 +144,7 @@ export default function Login() {
 
           <PasswordInput
             placeholder="Password"
+            autoComplete="current-password"
             value={password}
             onChange={setPassword}
             showPassword={showPassword}
@@ -149,7 +152,7 @@ export default function Login() {
           />
         </div>
 
-        <div className="mt-4 flex items-center justify-between">
+        <div className="mt-4 flex flex-wrap gap-3 items-center justify-between">
           <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-500">
             <input
               type="checkbox"
@@ -170,7 +173,9 @@ export default function Login() {
 
         {error && (
           <div className="mt-5 rounded-lg border border-red-100 bg-red-50 px-4 py-3">
-            <p className="text-sm text-red-600">{error}</p>
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
           </div>
         )}
 
@@ -182,10 +187,10 @@ export default function Login() {
           {loading ? (
             <span className="flex items-center gap-3">
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-              Signing in...
+              Signing in…
             </span>
           ) : (
-            "Sign In"
+            "Sign in"
           )}
         </button>
 

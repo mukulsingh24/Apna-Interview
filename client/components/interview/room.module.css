@@ -34,6 +34,7 @@
   overflow: hidden;
   border-radius: 18px;
   min-height: 200px;
+  isolation: isolate;
 }
 .orb {
   width: clamp(90px, 22vh, 210px);
@@ -81,7 +82,7 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  padding: 16px 4%;
+  padding: 16px 4% max(16px, env(safe-area-inset-bottom));
   gap: 6px;
 }
 .controls button {
@@ -139,7 +140,7 @@
     margin: 18px auto;
   }
   .controls {
-    padding: 12px 8px;
+    padding: 12px 8px max(12px, env(safe-area-inset-bottom));
   }
   .controls button {
     height: 40px;
@@ -151,5 +152,28 @@
   .controls .next {
     padding: 0 9px;
     font-size: 13px;
+  }
+}
+
+@media (max-width: 380px) {
+  .controls .next svg {
+    display: none;
+  }
+}
+@media (max-height: 720px) {
+  .orb {
+    width: 68px;
+    margin: 10px auto;
+  }
+  .video {
+    min-height: 140px;
+  }
+  .host {
+    padding-block: 10px;
+  }
+  .controls {
+    position: sticky;
+    bottom: 0;
+    background: #17181c;
   }
 }

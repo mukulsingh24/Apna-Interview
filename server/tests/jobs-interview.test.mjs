@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { searchJobs } from "../dist/src/services/jobs.service.js";
-import { GenerateInterviewQuestions } from "../dist/src/services/api.service.js";
+import {
+  GenerateInterviewQuestions,
+  nextInterviewQuestion,
+  isPass,
+  EvaluateInterview,
+} from "../dist/src/services/api.service.js";
 
 test("job listings are public, board-specific, and cached without resume scores", async (t) => {
   const posting = {
@@ -23,12 +28,16 @@ test("job listings are public, board-specific, and cached without resume scores"
     });
   });
   const first = await searchJobs("React TypeScript");
+  const calls = request.mock.callCount();
+  assert.ok(calls > 8);
   assert.equal(first.partial, true);
   assert.equal(first.jobs.length, 1);
   assert.equal(first.jobs[0].score, 100);
   assert.equal((await searchJobs("React")).jobs[0].score, 50);
   assert.equal((await searchJobs("")).jobs[0].score, null);
-  assert.equal(request.mock.callCount(), 8);
+  assert.equal(request.mock.callCount(), calls);
+  await searchJobs("", { refresh: true });
+  assert.equal(request.mock.callCount(), calls * 2);
 });
 
 test("offline interviews have unique sequential questions across all modes", async () => {
@@ -48,4 +57,178 @@ test("offline interviews have unique sequential questions across all modes", asy
       );
     }
   }
+});
+
+test("mixed feed supports remote search, pagination, safe links and expired listing removal", async (t) => {
+  const date = Date.now();
+  const remote = {
+    title: "Web developer",
+    description: "<p>Typescript</p>",
+    companyName: "Example",
+    locationRestrictions: ["India"],
+    pubDate: date / 1000,
+    expiryDate: date / 1000 + 9000,
+    applicationLink:
+      "https://himalayas.app/companies/example/jobs/dev?utm_source=api",
+  };
+  let query;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.includes("himalayas.app")) {
+      query = new URL(url).searchParams;
+      return Response.json({
+        totalCount: 24,
+        limit: 20,
+        jobs: [remote, { ...remote, expiryDate: 1 }],
+      });
+    }
+    if (url.includes("/gitlab/")) {
+      const job = {
+        title: "Developer",
+        location: { name: "Bengaluru, India" },
+        content: "&lt;p&gt;Build &amp;amp; test&lt;/p&gt;",
+        first_published: new Date(date).toISOString(),
+      };
+      const jobs = Array.from({ length: 25 }, (_, i) => ({
+        ...job,
+        absolute_url: "https://job-boards.greenhouse.io/gitlab/jobs/" + i,
+      }));
+      return Response.json({
+        jobs: [
+          ...jobs,
+          jobs[0],
+          { ...job, absolute_url: "https://example.org/gitlab/jobs/42" },
+        ],
+      });
+    }
+    if (url.includes("lever.co"))
+      return Response.json(
+        url.includes("/cred?")
+          ? [
+              {
+                text: "Developer",
+                categories: { location: "Delhi" },
+                createdAt: date,
+                descriptionPlain: "Build products",
+                workplaceType: "hybrid",
+                applyUrl:
+                  "https://jobs.lever.co/cred/12345678-abcd-abcd-abcd-123456789abc/apply",
+              },
+            ]
+          : [],
+      );
+    return Response.json({ jobs: [] });
+  });
+  const first = await searchJobs("", { refresh: true });
+  assert.equal(first.total, 27);
+  assert.equal(first.jobs.length, 20);
+  assert.equal(new Set(first.jobs.slice(0, 3).map((j) => j.company)).size, 3);
+  assert.equal((await searchJobs("", { page: 2 })).jobs.length, 7);
+  const matches = await searchJobs("", {
+    location: "Bangalore",
+    keyword: "build",
+  });
+  assert.equal(matches.total, 25);
+  assert.equal(matches.jobs[0].description, "Build & test");
+  const directory = await searchJobs("React", {
+    remote: true,
+    location: "India",
+    role: "Web",
+    page: 2,
+  });
+  assert.equal(directory.jobs.length, 1);
+  assert.equal(directory.jobs[0].apply, remote.applicationLink);
+  assert.equal(query.get("page"), "2");
+  assert.equal(query.get("country"), "India");
+  assert.equal(query.get("q"), "Web");
+  assert.ok(!query.toString().includes("React"));
+});
+
+test("a clear pass gets a kind transition without a model request or a repeated question", async (t) => {
+  process.env.GROQ_API_KEY = "";
+  process.env.GEMINI_API_KEY = "mock";
+  const calls = t.mock.method(globalThis, "fetch", async () => {
+    throw Error("unexpected request");
+  });
+  for (const answer of [
+    "I don’t know.",
+    "I dont know",
+    "I do not know the answer",
+    "Sorry, I'm not sure",
+    "skip please",
+    "can we move on?",
+  ]) {
+    assert.ok(isPass(answer), answer);
+  }
+  assert.ok(!isPass("I don't know yet, but I would start by checking logs."));
+  const transcript = [
+    {
+      questionId: 1,
+      question: "A question about a role?",
+      answer: "I don't know",
+    },
+  ];
+  for (let i = 2; i <= 10; ++i) {
+    const next = await nextInterviewQuestion(
+      "Designer",
+      "Medium",
+      "Behavioral",
+      transcript,
+    );
+    assert.equal(next.id, i);
+    if (i === 2) assert.match(next.acknowledgment, /No problem/);
+    assert.ok(!transcript.some((turn) => turn.question === next.question));
+    transcript.push({ questionId: i, question: next.question, answer: "skip" });
+  }
+  assert.equal(calls.mock.callCount(), 0);
+  process.env.GEMINI_API_KEY = "";
+  const result = await EvaluateInterview(
+    "Designer",
+    "Medium",
+    "Behavioral",
+    transcript,
+  );
+  assert.equal(result.overallScore, 0);
+});
+
+test("hosted follow-ups see previous answers and local fallback handles a repeat", async (t) => {
+  process.env.GROQ_API_KEY = "";
+  process.env.GEMINI_API_KEY = "mock";
+  const transcript = [
+    {
+      questionId: 1,
+      question: "How would you improve latency?",
+      answer: "I would cache results.",
+    },
+    {
+      questionId: 2,
+      question: "Which tool would you use?",
+      answer: "I would choose Redis.",
+    },
+  ];
+  const reply = {
+    acknowledgment: "You would cache results in Redis.",
+    question: "How would you invalidate the Redis cache?",
+  };
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const body = JSON.parse(options.body);
+    assert.deepEqual(
+      JSON.parse(body.contents[0].parts[0].text).transcript,
+      transcript,
+    );
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }],
+    });
+  });
+  const next = () =>
+    nextInterviewQuestion("Backend developer", "Easy", "Technical", transcript);
+  assert.deepEqual(await next(), { id: 3, ...reply });
+  transcript.push({
+    questionId: 3,
+    question: reply.question,
+    answer: "I would expire Redis keys.",
+  });
+  const fallback = await next();
+  assert.notEqual(fallback.question, reply.question);
+  assert.match(fallback.question, /Redis/);
+  process.env.GEMINI_API_KEY = "";
 });

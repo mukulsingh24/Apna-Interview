@@ -1,5 +1,6 @@
 "use client";
 
+import { FiTarget } from "react-icons/fi";
 import { useContext } from "react";
 import ResumeUpload from "@/components/dashboard/ResumeUpload";
 import JobMatch from "@/components/dashboard/JobMatch";
@@ -8,10 +9,12 @@ import { ResumeContext } from "@/components/dashboard/ResumeContext";
 export default function JobMatchPage() {
   const { resume, setResume } = useContext(ResumeContext);
   return (
-    <main className="min-h-screen bg-transparent text-[#191932]">
-      <div className="mx-auto max-w-[1240px] px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
+    <main className="px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
+      <div className="studio-content">
         <header className="banner mb-6">
-          <p>Job Match</p>
+          <p>
+            <FiTarget /> Job Match
+          </p>
           <h1>Compare your resume to a job</h1>
           <span>
             Upload your resume and paste a job description to see matching

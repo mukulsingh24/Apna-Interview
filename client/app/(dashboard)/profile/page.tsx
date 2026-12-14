@@ -1,5 +1,6 @@
 "use client";
 
+import { FiUser, FiSave } from "react-icons/fi";
 import { useEffect, useState } from "react";
 import { auth } from "@/app/firebase/firebase";
 
@@ -140,10 +141,12 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="px-6 py-10 lg:px-10">
-      <div className="mx-auto max-w-4xl">
+    <main className="px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
+      <div className="studio-content">
         <header className="banner mb-6">
-          <p>Profile</p>
+          <p>
+            <FiUser /> Profile
+          </p>
           <h1>Your career profile</h1>
           <span>Give your coach context about your goals and experience.</span>
           <progress
@@ -157,15 +160,14 @@ export default function ProfilePage() {
           />
         </header>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+        <div className="panel profile-form p-5 sm:p-8">
           <div className="grid gap-6 md:grid-cols-2">
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                Full Name
-              </label>
+              <label htmlFor="fullName">Full name</label>
 
               <input
                 type="text"
+                id="fullName"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Enter your full name"
@@ -174,12 +176,11 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                Email
-              </label>
+              <label htmlFor="email">Email</label>
 
               <input
                 type="email"
+                id="email"
                 value={email}
                 disabled
                 className="mt-2 w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500"
@@ -187,12 +188,11 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                Target Role
-              </label>
+              <label htmlFor="targetRole">Target role</label>
 
               <input
                 type="text"
+                id="targetRole"
                 value={targetRole}
                 onChange={(e) => setTargetRole(e.target.value)}
                 placeholder="e.g. Software Engineer"
@@ -201,11 +201,10 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                Experience Level
-              </label>
+              <label htmlFor="experienceLevel">Experience level</label>
 
               <select
+                id="experienceLevel"
                 value={experienceLevel}
                 onChange={(e) => setExperienceLevel(e.target.value)}
                 className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -221,12 +220,11 @@ export default function ProfilePage() {
           </div>
 
           <div className="mt-6">
-            <label className="text-sm font-medium text-slate-700">
-              Education
-            </label>
+            <label htmlFor="education">Education</label>
 
             <input
               type="text"
+              id="education"
               value={education}
               onChange={(e) => setEducation(e.target.value)}
               placeholder="e.g. B.Tech in Artificial Intelligence and Machine Learning"
@@ -235,9 +233,10 @@ export default function ProfilePage() {
           </div>
 
           <div className="mt-6">
-            <label className="text-sm font-medium text-slate-700">Skills</label>
+            <label htmlFor="skills">Skills</label>
 
             <textarea
+              id="skills"
               value={skills}
               onChange={(e) => setSkills(e.target.value)}
               rows={4}
@@ -245,7 +244,7 @@ export default function ProfilePage() {
               className="mt-2 w-full resize-none rounded-lg border border-slate-300 px-4 py-3 text-sm leading-6 text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
             />
 
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-sm text-ink-soft">
               Separate each skill with a comma.
             </p>
           </div>
@@ -265,15 +264,17 @@ export default function ProfilePage() {
           <button
             onClick={handleSaveProfile}
             disabled={saving || !fullName.trim()}
-            className="mt-8 flex w-full cursor-pointer items-center justify-center rounded-lg bg-slate-900 py-3 font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+            className="action mt-7 w-full sm:w-auto"
           >
             {saving ? (
               <span className="flex items-center gap-3">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                Saving Profile...
+                Saving profile…
               </span>
             ) : (
-              "Save Profile"
+              <>
+                <FiSave /> Save profile
+              </>
             )}
           </button>
         </div>

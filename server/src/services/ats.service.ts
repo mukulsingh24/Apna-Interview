@@ -129,11 +129,15 @@ function hasPhrase(text: string, phrase: string) {
   return expression.test(text);
 }
 
+// Scan each posting once, preserving overlaps such as "postgresql" (SQL and PostgreSQL).
+const skillAliases = new RegExp(
+  "(?:^|[^a-z0-9+#.])(?=(" + SKILLS.flatMap(skill => skill.aliases)
+    .sort((a, b) => b.length - a.length).map(escapeRegExp).join("|") + ")(?=$|[^a-z0-9+#.]))", "g",
+);
+
 export function findSkills(text: string) {
-  const content = normalise(text);
-  return SKILLS.filter((skill) => skill.aliases.some((alias) => hasPhrase(content, alias))).map(
-    (skill) => skill.name,
-  );
+  const aliases = new Set(Array.from(normalise(text).matchAll(skillAliases), match => match[1]));
+  return SKILLS.filter(skill => skill.aliases.some(alias => aliases.has(alias))).map(skill => skill.name);
 }
 
 function sectionPresent(text: string, patterns: readonly string[]) {

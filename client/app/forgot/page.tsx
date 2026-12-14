@@ -12,7 +12,7 @@ export default function ForgotPassword() {
     setSent(false);
     setError("");
     if (!email) {
-      setError("Email field Cannot be Empty");
+      setError("Enter your email address.");
       return;
     }
     try {
@@ -39,6 +39,7 @@ export default function ForgotPassword() {
         </p>
         <input
           type="email"
+          autoComplete="email"
           required
           aria-label="Email address"
           className="w-full rounded-xl border border-border p-4"
@@ -61,7 +62,7 @@ export default function ForgotPassword() {
           className="block text-center font-semibold text-primary-dark"
           href="/login"
         >
-          Back to login
+          Back to sign in
         </Link>
       </form>
     </AuthShell>

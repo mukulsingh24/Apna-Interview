@@ -47,6 +47,20 @@ model JobMatchAnalysis {
   createdAt       DateTime @default(now())
 }
 
+model JobApplication {
+  id          Int      @id @default(autoincrement())
+  firebaseUid String
+  company     String
+  title       String
+  location    String
+  source      String
+  apply       String
+  openedAt    DateTime @default(now())
+  appliedAt   DateTime?
+
+  @@unique([firebaseUid, apply])
+}
+
 model InterviewSession {
   id             Int      @id @default(autoincrement())
   firebaseUid    String

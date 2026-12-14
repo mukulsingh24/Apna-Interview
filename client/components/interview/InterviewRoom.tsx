@@ -19,13 +19,17 @@ type RoomProps = {
   session: {
     targetRole: string;
     interviewType: string;
-    questions: { id: number; question: string }[];
+    totalQuestions: number;
+    questions: { id: number; question: string; acknowledgment?: string }[];
   };
   index: number;
   time: string;
   answer: string;
   save: (text: string) => void;
-  go: (index: number) => void;
+  back: () => void;
+  next: () => void;
+  busy: boolean;
+  error: string;
   end: () => void;
 };
 
@@ -35,29 +39,41 @@ export default function InterviewRoom({
   time,
   answer,
   save,
-  go,
+  back,
+  next,
+  busy,
+  error,
   end,
 }: RoomProps) {
   const [video, setVideo] = useState(true);
   const question = session.questions[index];
-  const voice = useVoiceTurn(question, answer, save);
-  const last = index === session.questions.length - 1;
-  const state = voice.asking
-    ? voice.speaking
-      ? "Speaking"
-      : "Preparing audio"
-    : voice.muted
-      ? "Mic muted"
-      : voice.listening
-        ? "Listening"
-        : "Starting mic";
-
   const [typing, setTyping] = useState(false);
+  const [automatic, setAutomatic] = useState(true);
+  const last = index === session.totalQuestions - 1;
+  const voice = useVoiceTurn(question, answer, save, busy, () => {
+    if (automatic && !busy && !typing && answer.trim() && !error) advance();
+  });
+  function advance() {
+    if (last) return end();
+    next();
+  }
+  const state = busy
+    ? "Preparing a follow-up…"
+    : voice.asking
+      ? voice.speaking
+        ? "Speaking"
+        : "Preparing audio"
+      : voice.muted
+        ? "Mic muted"
+        : voice.listening
+          ? "Listening"
+          : "Starting mic";
+
   return (
     <main className={styles.room}>
       <header className="flex items-center justify-between gap-4 px-5 py-3 text-sm">
         <h1 className="truncate font-semibold">
-          {session.targetRole} ? {session.interviewType}
+          {session.targetRole} · {session.interviewType}
         </h1>
         <span className="flex items-center gap-2 font-mono-num">
           <FiClock />
@@ -67,7 +83,7 @@ export default function InterviewRoom({
       <div className={styles.stage}>
         <section aria-label="AI interviewer" className={styles.host}>
           <span className="flex items-center gap-2 text-sm">
-            <FiVolume2 /> Orbit ? AI interviewer
+            <FiVolume2 /> Orbit · AI interviewer
           </span>
           <div
             className={styles.orb}
@@ -82,12 +98,23 @@ export default function InterviewRoom({
             ))}
           </div>
           <p className="text-xs font-semibold tracking-wider text-indigo-200">
-            QUESTION {index + 1} / {session.questions.length}
+            QUESTION {index + 1} / {session.totalQuestions}
           </p>
-          <h2 className="mt-3 max-w-xl text-balance text-lg leading-snug font-medium lg:text-2xl">
+          {question.acknowledgment && (
+            <p
+              className="mt-3 max-w-xl text-base text-indigo-200"
+              aria-live="polite"
+            >
+              {question.acknowledgment}
+            </p>
+          )}
+          <h2
+            aria-live="polite"
+            className="mt-3 max-w-xl text-balance text-lg leading-snug font-medium lg:text-2xl"
+          >
             {question.question}
           </h2>
-          {!voice.asking && (
+          {!busy && !voice.asking && (
             <button
               className="mt-4 inline-flex items-center gap-2 text-sm text-indigo-200"
               onClick={voice.replay}
@@ -114,14 +141,38 @@ export default function InterviewRoom({
       <div className="px-4 pt-3 text-center text-sm">
         <span role="status" className="text-indigo-100">
           {state}
-          {!voice.asking && !!answer.trim() && " ? Answer captured"}
+          {!busy && !voice.asking && !!answer.trim() && " · Answer captured"}
         </span>
+        {error && (
+          <p role="alert" className="text-amber-200">
+            {error} Select Next to retry.
+          </p>
+        )}
+        {!busy && !voice.asking && !typing && !voice.muted && (
+          <label className="ml-4 inline-flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="w-auto"
+              checked={automatic}
+              onChange={(e) => setAutomatic(e.target.checked)}
+            />
+            Auto-advance after 3 seconds of silence
+          </label>
+        )}
+        {!typing && answer && (
+          <p
+            className="mx-auto mt-2 max-h-20 max-w-2xl overflow-y-auto text-sm text-slate-300"
+            aria-label="Your answer"
+          >
+            {answer}
+          </p>
+        )}
         {voice.micError && (
           <p role="alert" className="text-amber-200">
             {voice.micError}
           </p>
         )}
-        {!voice.asking && (
+        {!busy && !voice.asking && (
           <button
             className="ml-4 underline"
             onClick={() => {
@@ -132,12 +183,13 @@ export default function InterviewRoom({
             {typing ? "Close keyboard" : "Type instead"}
           </button>
         )}
-        {typing && !voice.asking && (
+        {typing && !busy && !voice.asking && (
           <textarea
             aria-label="Typed answer"
+            value={answer}
             rows={2}
             maxLength={6000}
-            placeholder="Type an answer to replace the voice response"
+            placeholder="Type your answer, then select Next or Finish"
             className="mx-auto mt-2 block w-full max-w-xl rounded-lg bg-white p-3 text-black"
             onChange={(e) => save(e.target.value)}
           />
@@ -145,10 +197,11 @@ export default function InterviewRoom({
       </div>
       <footer className={styles.controls}>
         <button
-          disabled={voice.asking || !index}
+          disabled={busy || voice.asking || !index}
           onClick={() => {
             setTyping(false);
-            go(index - 1);
+            voice.mute(true);
+            back();
           }}
           aria-label="Previous question"
         >
@@ -156,6 +209,7 @@ export default function InterviewRoom({
         </button>
         <div className="flex gap-2">
           <button
+            disabled={busy}
             title={voice.muted ? "Unmute" : "Mute"}
             aria-pressed={voice.muted}
             onClick={() => {
@@ -178,13 +232,8 @@ export default function InterviewRoom({
         </div>
         <button
           className={styles.next}
-          disabled={voice.asking || !answer.trim()}
-          onClick={() => {
-            if (last) return end();
-            if (typing) voice.mute(false);
-            setTyping(false);
-            go(index + 1);
-          }}
+          disabled={busy || voice.asking || !answer.trim()}
+          onClick={advance}
         >
           {last ? "Finish" : "Next"} <FiArrowRight />
         </button>

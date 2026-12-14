@@ -14,8 +14,8 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
             <em>Speak with confidence.</em>
           </h2>
           <p className="mt-5 max-w-sm leading-7 text-indigo-100">
-            Rehearse a real conversation with Orbit, your AI interviewer. Get
-            feedback on each answer at your own pace.
+            Practice with Orbit, your AI interviewer. Each answer shapes the
+            next question.
           </p>
         </div>
       </aside>

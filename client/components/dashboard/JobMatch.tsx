@@ -77,18 +77,18 @@ export default function JobMatch({ resumeText }: JobMatchProps) {
               <FiTarget size={13} /> Local role match
             </span>
             <h2 className="font-display mt-4 text-2xl font-bold tracking-tight text-[#191932]">
-              What does this role ask for?
+              Compare skills and experience
             </h2>
-            <p className="mt-2 text-sm leading-6 text-[#657a75]">
-              Paste the complete job description. We compare its recognised
+            <p className="mt-2 text-sm leading-6 text-ink-soft">
+              Paste the complete job description. We compare its recognized
               skills and relevant keywords with your uploaded resume without
               sending either to an LLM.
             </p>
           </div>
           <div className="rounded-2xl border border-[#d4e8e1] bg-[#f4fcf9] px-4 py-3 text-sm leading-5 text-[#514b75] lg:max-w-60">
-            <strong className="block text-[#174b43]">Honest match only</strong>
-            Missing skills are prompts to learn or demonstrate—not keywords to
-            add without evidence.
+            <strong className="block text-[#174b43]">Reading your score</strong>
+            Use missing skills to guide your learning. Include them on your
+            resume when you can show how you used them.
           </div>
         </div>
 
@@ -106,7 +106,7 @@ export default function JobMatch({ resumeText }: JobMatchProps) {
           rows={11}
           className="mt-3 w-full resize-y rounded-2xl border border-[#dfdeef] bg-[#fbfdfc] px-4 py-4 text-sm leading-6 text-[#183741] outline-none transition placeholder:text-[#90a39e] focus:border-[#39a88f] focus:ring-4 focus:ring-[#c8ff77]/15"
         />
-        <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-[#80928d]">
+        <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-ink-soft">
           <span>
             Skills, responsibilities, and must-haves produce the best result.
           </span>
@@ -124,7 +124,7 @@ export default function JobMatch({ resumeText }: JobMatchProps) {
           type="button"
           onClick={handleJobMatch}
           disabled={!jobDescription.trim() || loading}
-          className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-[#191932] px-5 py-3.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-[#163a5f] disabled:cursor-not-allowed disabled:translate-y-0 disabled:bg-[#b6c2bf]"
+          className="action mt-6 w-full"
         >
           {loading ? (
             <>

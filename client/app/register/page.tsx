@@ -76,7 +76,8 @@ export default function Register() {
           </h1>
 
           <p className="mt-3 text-slate-500">
-            Join Apna Interview and start preparing for your next opportunity.
+            Keep your applications, resume scores and interview feedback in one
+            place.
           </p>
         </div>
 
@@ -92,8 +93,8 @@ export default function Register() {
         <div className="my-6 flex items-center gap-4">
           <div className="h-px flex-1 bg-slate-200" />
 
-          <span className="text-xs font-medium text-slate-400">
-            OR CONTINUE WITH EMAIL
+          <span className="text-sm font-medium text-ink-soft">
+            or continue with email
           </span>
 
           <div className="h-px flex-1 bg-slate-200" />
@@ -102,7 +103,9 @@ export default function Register() {
         <div className="space-y-4">
           <input
             type="text"
-            placeholder="Username"
+            placeholder="Full name"
+            aria-label="Full name"
+            autoComplete="name"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3.5 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -110,6 +113,8 @@ export default function Register() {
 
           <input
             type="email"
+            autoComplete="email"
+            aria-label="Email address"
             placeholder="Email address"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -118,6 +123,7 @@ export default function Register() {
 
           <PasswordInput
             placeholder="Password"
+            autoComplete="new-password"
             value={password}
             onChange={setPassword}
             showPassword={showPassword}
@@ -159,7 +165,9 @@ export default function Register() {
 
         {error && (
           <div className="mt-4 rounded-lg border border-red-100 bg-red-50 px-4 py-3">
-            <p className="text-sm text-red-600">{error}</p>
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
           </div>
         )}
 
@@ -171,10 +179,10 @@ export default function Register() {
           {loading ? (
             <span className="flex items-center gap-3">
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-              Creating account...
+              Creating account…
             </span>
           ) : (
-            "Create Account"
+            "Create account"
           )}
         </button>
 

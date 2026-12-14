@@ -45,22 +45,16 @@ export default function ResumeAnalysisPage() {
 
   return (
     <main className="min-h-screen bg-transparent px-4 py-7 text-[#191932] sm:px-6 sm:py-10 lg:px-8">
-      <div className="mx-auto max-w-[1240px]">
-        <header className="hero-band relative overflow-hidden rounded-[1.5rem] bg-[#191932] px-6 py-9 text-white sm:px-10 sm:py-12">
-          <div className="pointer-events-none absolute -right-14 -top-18 h-64 w-64 rounded-full bg-[#c8ff77]/25 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-28 left-1/3 h-60 w-60 rounded-full bg-[#ff8b7b]/20 blur-3xl" />
-          <div className="relative max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#cdff86]">
-              <FiCompass size={13} /> Resume Check
-            </span>
-            <h1 className="font-display mt-5 text-3xl font-bold leading-tight tracking-tight sm:text-5xl">
-              How does your resume score?
-            </h1>
-            <p className="mt-4 max-w-xl text-sm leading-7 text-white/70 sm:text-base">
-              Check for missing sections, readable formatting and evidence of
-              your results.
-            </p>
-          </div>
+      <div className="studio-content">
+        <header className="banner">
+          <p>
+            <FiFileText /> Resume Check
+          </p>
+          <h1>Check your resume score</h1>
+          <span>
+            Find missing sections, formatting issues and places to show the
+            impact of your work.
+          </span>
         </header>
 
         <div className="mt-6">
@@ -81,8 +75,8 @@ export default function ResumeAnalysisPage() {
                   {scoreLabel}
                 </h2>
                 <p className="mt-2 max-w-[260px] text-sm leading-6 text-white/65">
-                  This result is reproducible from the content in this PDF—not a
-                  black-box opinion.
+                  The score reflects the text and structure we could read in
+                  your PDF.
                 </p>
               </aside>
 

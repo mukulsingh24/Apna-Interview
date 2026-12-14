@@ -7,6 +7,7 @@ import {
   FiArrowRight,
   FiBarChart2,
   FiClock,
+  FiGrid,
   FiFileText,
   FiMessageCircle,
   FiTarget,
@@ -46,16 +47,16 @@ function ScoreCard({
     blue: "bg-[#e9efff] text-[#5772c0] ring-[#d4ddf7]",
   }[tone];
   return (
-    <article className="group rounded-[1.5rem] border border-[#dfdeef] bg-white p-5 shadow-[0_18px_42px_-34px_rgba(16,42,67,0.4)] transition hover:-translate-y-1 hover:border-[#b7d5cc] sm:p-6">
+    <article className="group flex flex-col rounded-[1.25rem] border border-[#dfdeef] bg-white p-5 shadow-[0_18px_42px_-34px_rgba(16,42,67,0.4)] transition hover:-translate-y-1 hover:border-[#b7d5cc] sm:p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.13em] text-[#718680]">
+          <p className="text-xs font-bold uppercase tracking-[0.13em] text-ink-soft">
             {label}
           </p>
           <p className="font-display mt-3 text-4xl font-bold tracking-tight text-[#191932]">
             {score ?? "—"}
             {score !== null && (
-              <span className="ml-1 text-lg text-[#91a29e]">/100</span>
+              <span className="ml-1 text-lg text-ink-soft">/100</span>
             )}
           </p>
         </div>
@@ -65,10 +66,10 @@ function ScoreCard({
           <Icon size={20} />
         </span>
       </div>
-      <p className="mt-5 text-sm leading-6 text-[#657a75]">{description}</p>
+      <p className="mt-5 text-sm leading-6 text-ink-soft">{description}</p>
       <Link
         href={href}
-        className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#5444bd] transition group-hover:gap-3"
+        className="mt-auto pt-5 inline-flex items-center gap-2 text-sm font-bold text-[#5444bd] transition group-hover:gap-3"
       >
         Open workspace <FiArrowRight size={16} />
       </Link>
@@ -140,7 +141,7 @@ export default function Dashboard() {
     ...resumes.map((item) => ({
       id: `resume-${item.id}`,
       type: "resume" as const,
-      title: "Resume analysed",
+      title: "Resume analyzed",
       description: item.fileName || "Resume document",
       score: item.atsScore,
       createdAt: item.createdAt,
@@ -183,14 +184,14 @@ export default function Dashboard() {
 
   return (
     <main className="min-h-screen bg-transparent px-4 py-7 text-[#191932] sm:px-6 sm:py-10 lg:px-8">
-      <div className="mx-auto max-w-[1240px]">
+      <div className="studio-content">
         <section className="hero-band relative overflow-hidden rounded-[1.5rem] bg-[#191932] px-6 py-8 text-white sm:px-9 sm:py-10">
           <div className="pointer-events-none absolute -right-18 -top-16 h-64 w-64 rounded-full bg-[#c8ff77]/25 blur-3xl" />
           <div className="pointer-events-none absolute bottom-0 left-1/3 h-42 w-72 rounded-full bg-[#ff8b7b]/15 blur-3xl" />
           <div className="relative flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#cdff86]">
-                Dashboard
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#cdff86] inline-flex items-center gap-2">
+                <FiGrid /> Dashboard
               </p>
               <h1 className="font-display mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
                 Good to see you, {name}.
@@ -201,13 +202,13 @@ export default function Dashboard() {
               </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/8 px-5 py-4 backdrop-blur-sm">
-              <p className="text-xs font-bold uppercase tracking-[0.13em] text-white/50">
+              <p className="text-xs font-bold uppercase tracking-[0.13em] text-white/80">
                 Average score
               </p>
               <p className="font-display mt-1 text-3xl font-bold">
                 {averageReadiness ?? "—"}
                 {averageReadiness !== null && (
-                  <span className="text-base text-white/45">/100</span>
+                  <span className="text-base text-white/80">/100</span>
                 )}
               </p>
               <p className="mt-1 text-xs text-white/60">
@@ -280,13 +281,13 @@ export default function Dashboard() {
                   href: "/interview",
                   icon: FiMessageCircle,
                   title: "Interview Prep",
-                  copy: "Test your answer structure.",
+                  copy: "Practice with live follow-ups.",
                 },
               ].map(({ href, icon: Icon, title, copy }, index) => (
                 <Link
                   key={href}
                   href={href}
-                  className="group rounded-[1.35rem] border border-[#dfdeef] bg-white p-5 transition hover:-translate-y-1 hover:border-[#98cfbf] hover:shadow-lg"
+                  className="group flex flex-col rounded-[1.25rem] border border-[#dfdeef] bg-white p-5 transition hover:-translate-y-1 hover:border-[#98cfbf] hover:shadow-lg"
                 >
                   <span
                     className={`flex h-10 w-10 items-center justify-center rounded-xl ${index === 0 ? "bg-[#eceaff] text-[#5847bc]" : index === 1 ? "bg-[#ffe9e1] text-[#b85a47]" : "bg-[#e9efff] text-[#5974bf]"}`}
@@ -294,7 +295,7 @@ export default function Dashboard() {
                     <Icon size={19} />
                   </span>
                   <h3 className="font-display mt-5 font-bold">{title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-[#657a75]">
+                  <p className="mt-2 grow text-sm leading-6 text-ink-soft">
                     {copy}
                   </p>
                   <FiArrowRight
@@ -307,7 +308,7 @@ export default function Dashboard() {
           </div>
           <aside className="banner flex flex-col justify-center">
             <p>Job Search</p>
-            <h2 className="my-4 text-3xl font-bold">Who?s hiring?</h2>
+            <h2 className="my-4 text-3xl font-bold">Explore open roles</h2>
             <span>Browse current openings and rank them by resume match.</span>
             <Link className="action mt-6 self-start" href="/jobs">
               Find jobs <FiArrowRight />
@@ -315,7 +316,7 @@ export default function Dashboard() {
           </aside>
         </section>
 
-        <section className="mt-9 rounded-[1.25rem] border border-[#dfdeef] bg-white p-6 sm:p-7">
+        <section className="mt-9 panel p-5 sm:p-7">
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#5340b6]">
@@ -362,7 +363,7 @@ export default function Dashboard() {
                         <p className="font-semibold text-[#23404a]">
                           {activity.title}
                         </p>
-                        <p className="mt-1 text-sm text-[#71847f]">
+                        <p className="mt-1 text-sm text-ink-soft">
                           {activity.description}
                         </p>
                       </div>
@@ -372,7 +373,7 @@ export default function Dashboard() {
                         {activity.score}/100
                       </span>
                       {activity.createdAt && (
-                        <span className="inline-flex items-center gap-1 text-xs text-[#879792]">
+                        <span className="inline-flex items-center gap-1 text-xs text-ink-soft">
                           <FiClock size={12} />
                           {new Date(activity.createdAt).toLocaleDateString(
                             "en-IN",
@@ -391,7 +392,7 @@ export default function Dashboard() {
               <p className="mt-3 font-display font-bold text-[#28454b]">
                 No results yet
               </p>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#71847f]">
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-ink-soft">
                 Your resume checks and interview scores will appear here.
               </p>
               <Link

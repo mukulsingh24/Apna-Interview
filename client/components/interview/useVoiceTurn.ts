@@ -1,9 +1,11 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 export function useVoiceTurn(
-  question: { id: number; question: string },
+  question: { id: number; question: string; acknowledgment?: string },
   answer: string,
   save: (value: string) => void,
+  busy: boolean,
+  onPause: () => void,
 ) {
   const [replays, setReplays] = useState(0);
   const turn = question.id + "-" + replays;
@@ -13,6 +15,7 @@ export function useVoiceTurn(
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState("");
+  const submit = useEffectEvent(onPause);
   const getAnswer = useEffectEvent(() => answer);
   const updateTranscript = useEffectEvent((text: string) =>
     save(text.slice(0, 6000)),
@@ -38,7 +41,9 @@ export function useVoiceTurn(
         finish("Voice playback is unavailable in this browser.");
         return;
       }
-      const speech = new SpeechSynthesisUtterance(question.question);
+      const speech = new SpeechSynthesisUtterance(
+        [question.acknowledgment, question.question].filter(Boolean).join(" "),
+      );
       const english = synth
         .getVoices()
         .filter((voice) => /^en[-_]/i.test(voice.lang));
@@ -51,7 +56,7 @@ export function useVoiceTurn(
         english[0];
       if (preferred) speech.voice = preferred;
       speech.lang = preferred?.lang ?? "en-US";
-      speech.rate = 0.82;
+      speech.rate = 0.96;
       speech.onstart = () => {
         if (!closed) setSpeaking(true);
       };
@@ -83,15 +88,16 @@ export function useVoiceTurn(
       window.removeEventListener("pagehide", cancel);
       cancel();
     };
-  }, [asking, turn, question.question]);
+  }, [asking, turn, question.question, question.acknowledgment]);
 
   useEffect(() => {
-    if (asking || muted) return;
+    if (asking || muted || busy) return;
     const Recognition =
       window.SpeechRecognition ?? window.webkitSpeechRecognition;
     let closed = false;
     let recognition: SpeechRecognition | undefined;
     let timer: number;
+    let silence: number;
     function pause(message: string) {
       if (closed) return;
       closed = true;
@@ -116,12 +122,24 @@ export function useVoiceTurn(
         mic.onstart = () => {
           if (!closed) setListening(true);
         };
+        mic.onspeechstart = () => window.clearTimeout(silence);
         mic.onresult = (event) => {
           if (closed) return;
+          window.clearTimeout(silence);
           const words = Array.from(event.results, (result) =>
             result[0].transcript.trim(),
           );
-          updateTranscript([prefix, ...words].filter(Boolean).join(" "));
+          const text = [prefix, ...words].filter(Boolean).join(" ");
+          updateTranscript(text);
+          // Interim captions can change while the candidate is still speaking.
+          if (
+            text &&
+            Array.from(event.results).every((result) => result.isFinal)
+          ) {
+            silence = window.setTimeout(() => {
+              if (!closed) submit();
+            }, 3000);
+          }
         };
         mic.onerror = (event) => {
           if (closed || event.error === "no-speech") return;
@@ -146,6 +164,7 @@ export function useVoiceTurn(
     function cancel() {
       closed = true;
       window.clearTimeout(timer);
+      window.clearTimeout(silence);
       recognition?.abort();
     }
     window.addEventListener("pagehide", cancel);
@@ -153,7 +172,7 @@ export function useVoiceTurn(
       window.removeEventListener("pagehide", cancel);
       cancel();
     };
-  }, [asking, muted, turn]);
+  }, [asking, muted, turn, busy]);
 
   function mute(value: boolean) {
     setListening(false);
@@ -169,7 +188,7 @@ export function useVoiceTurn(
     asking,
     speaking,
     muted,
-    listening: !asking && !muted && listening,
+    listening: !asking && !muted && !busy && listening,
     voiceError,
     micError,
     mute,

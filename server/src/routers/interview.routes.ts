@@ -3,6 +3,7 @@ import { verifyFirebaseToken } from "../middleware/auth.middleware.js";
 import {
   startInterview,
   completeInterview,
+  advanceInterview,
   getInterviewHistory
 } from "../controllers/interview.controller.js";
 const router = express.Router();
@@ -12,6 +13,8 @@ router.post(
   verifyFirebaseToken,
   startInterview,
 );
+
+router.post("/:id/next", verifyFirebaseToken, advanceInterview);
 
 router.post(
   "/:id/complete",

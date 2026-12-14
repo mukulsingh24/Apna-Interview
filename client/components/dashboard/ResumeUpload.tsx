@@ -125,9 +125,12 @@ export default function ResumeUpload({
             role="button"
             tabIndex={0}
             onClick={() => inputRef.current?.click()}
-            onKeyDown={(event) =>
-              event.key === "Enter" && inputRef.current?.click()
-            }
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                inputRef.current?.click();
+              }
+            }}
             onDragOver={(event) => {
               event.preventDefault();
               setDragging(true);
@@ -139,7 +142,7 @@ export default function ResumeUpload({
                 ? "border-[#6754de] bg-[#e6faf3]"
                 : file
                   ? "border-[#86cdb9] bg-[#f3fcf8]"
-                  : "border-[#ccded7] bg-[#f9fbf9] hover:border-[#47af98] hover:bg-[#f3fbf8]"
+                  : "border-[#cdc9ec] bg-[#fafaff] hover:border-primary hover:bg-primary-soft"
             }`}
           >
             <input
@@ -150,19 +153,19 @@ export default function ResumeUpload({
               onChange={(event) => chooseFile(event.target.files?.[0])}
             />
             <span
-              className={`flex h-13 w-13 items-center justify-center rounded-2xl ${file ? "bg-[#c8f3e6] text-[#5140bd]" : "bg-[#e5f5ef] text-[#177c68]"}`}
+              className={`flex h-13 w-13 items-center justify-center rounded-2xl ${file ? "bg-[#c8f3e6] text-[#5140bd]" : "bg-primary-soft text-primary-dark"}`}
             >
               {file ? <FiFileText size={24} /> : <FiUploadCloud size={25} />}
             </span>
             <p className="mt-4 font-display text-base font-bold text-[#193945]">
               {file ? file.name : "Drop your PDF here"}
             </p>
-            <p className="mt-1 text-sm text-[#70847e]">
+            <p className="mt-1 text-sm text-ink-soft">
               {file
                 ? `${(file.size / 1024 / 1024).toFixed(2)} MB · Click to change`
                 : "or browse from your computer"}
             </p>
-            <p className="mt-4 text-xs font-medium text-[#8aa09a]">
+            <p className="mt-4 text-xs font-medium text-ink-soft">
               Text-based PDF · 5 MB maximum · Your file is not stored
             </p>
           </div>
@@ -180,7 +183,7 @@ export default function ResumeUpload({
             type="button"
             onClick={handleAnalyze}
             disabled={!file || loading}
-            className="mt-5 flex w-full items-center justify-center gap-3 rounded-xl bg-[#191932] px-5 py-3.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-[#163a5f] hover:shadow-lg disabled:cursor-not-allowed disabled:translate-y-0 disabled:bg-[#b6c2bf] disabled:shadow-none"
+            className="action mt-5 w-full"
           >
             {loading ? (
               <>
@@ -189,7 +192,7 @@ export default function ResumeUpload({
               </>
             ) : (
               <>
-                <FiUploadCloud size={17} /> Analyse my resume
+                <FiUploadCloud size={17} /> Analyze my resume
               </>
             )}
           </button>
@@ -215,9 +218,9 @@ export default function ResumeUpload({
               </li>
             ))}
           </ol>
-          <p className="mt-8 border-t border-white/10 pt-5 text-xs leading-5 text-white/55">
-            Scores are consistent and reproducible. Use the feedback to improve
-            truthful evidence—not to add claims you cannot support.
+          <p className="mt-8 border-t border-white/10 pt-5 text-xs leading-5 text-white/75">
+            Use examples from your own work to show what changed and how you
+            measured the result.
           </p>
         </aside>
       </div>

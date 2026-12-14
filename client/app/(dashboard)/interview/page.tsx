@@ -15,7 +15,11 @@ import {
 import InterviewRoom from "@/components/interview/InterviewRoom";
 import { auth } from "@/app/firebase/firebase";
 
-type InterviewQuestion = { id: number; question: string };
+type InterviewQuestion = {
+  id: number;
+  question: string;
+  acknowledgment?: string;
+};
 type InterviewSession = {
   id: number;
   targetRole: string;
@@ -124,7 +128,7 @@ export default function InterviewPage() {
 
   const startInterview = async () => {
     if (!targetRole.trim()) {
-      setError("Add the role you want to practise for first.");
+      setError("Add the role you want to practice for first.");
       return;
     }
     setLoading(true);
@@ -170,9 +174,46 @@ export default function InterviewPage() {
     }
   };
 
+  const nextQuestion = async () => {
+    if (!session || !currentQuestion || loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/interview/${session.id}/next`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + token,
+          },
+          body: JSON.stringify({
+            questionId: currentQuestion.id,
+            answer: answers[currentQuestion.id],
+          }),
+          signal: AbortSignal.timeout(20000),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok || !data.questions?.[activeQuestion + 1])
+        throw new Error(data.message || "Could not load a follow-up.");
+      setSession({ ...session, questions: data.questions });
+      setActiveQuestion(activeQuestion + 1);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Could not load a follow-up.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const completeInterview = async () => {
     if (!session) return;
-    if (answeredCount !== session.questions.length) {
+    if (answeredCount !== session.totalQuestions) {
       setError("Answer every question before asking for feedback.");
       return;
     }
@@ -229,19 +270,19 @@ export default function InterviewPage() {
   if (result && session) {
     return (
       <main className="min-h-screen bg-transparent px-4 py-7 text-[#191932] sm:px-6 sm:py-10 lg:px-8">
-        <div className="mx-auto max-w-[1100px]">
-          <header className="rounded-[2rem] bg-[#191932] px-6 py-8 text-white sm:px-9">
+        <div className="studio-content">
+          <header className="banner">
             <p className="text-xs font-bold uppercase tracking-[.16em] text-[#cdff86]">
               Interview feedback
             </p>
             <div className="mt-3 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h1 className="font-display text-3xl font-bold tracking-tight">
-                  Your interview review.
+                  Your interview review
                 </h1>
                 <p className="mt-2 text-sm text-white/65">
                   {session.targetRole} · {session.interviewType} ·{" "}
-                  {session.difficulty} · {formatTime(elapsed)} practised
+                  {session.difficulty} · {formatTime(elapsed)} practiced
                 </p>
               </div>
               <button
@@ -408,14 +449,14 @@ export default function InterviewPage() {
   }
 
   if (session && currentQuestion) {
-    const complete = answeredCount === session.questions.length;
+    const complete = answeredCount === session.totalQuestions;
     if (ended) {
       return (
         <main className="mx-auto my-12 max-w-xl rounded-3xl border border-border bg-white p-7 text-ink">
           <h1 className="font-display text-2xl font-bold">Interview ended</h1>
           <p className="mt-3 text-sm leading-6 text-ink-soft">
             Camera and microphone are off. {answeredCount} of{" "}
-            {session.questions.length} answered.
+            {session.totalQuestions} answered.
             {!complete &&
               " Resume to finish and get feedback. Your draft stays here until you leave this page."}
           </p>
@@ -463,10 +504,22 @@ export default function InterviewPage() {
         index={activeQuestion}
         time={formatTime(elapsed)}
         answer={answers[currentQuestion.id] ?? ""}
-        save={(value) =>
-          setAnswers((current) => ({ ...current, [currentQuestion.id]: value }))
-        }
-        go={setActiveQuestion}
+        save={(value) => {
+          setAnswers((previous) => {
+            if (value === previous[currentQuestion.id]) return previous;
+            const updated = { ...previous, [currentQuestion.id]: value };
+            for (const later of session.questions.slice(activeQuestion + 1))
+              delete updated[later.id];
+            return updated;
+          });
+        }}
+        busy={loading}
+        error={error}
+        back={() => {
+          setError("");
+          setActiveQuestion(activeQuestion - 1);
+        }}
+        next={nextQuestion}
         end={() => {
           setEnded(true);
           if (complete) void completeInterview();
@@ -477,21 +530,16 @@ export default function InterviewPage() {
 
   return (
     <main className="min-h-screen bg-transparent px-4 py-7 text-[#191932] sm:px-6 sm:py-10 lg:px-8">
-      <div className="mx-auto max-w-[1080px]">
-        <header className="hero-band relative overflow-hidden rounded-[1.5rem] bg-[#191932] px-6 py-9 text-white sm:px-9 sm:py-11">
-          <div className="pointer-events-none absolute -right-14 -top-18 h-64 w-64 rounded-full bg-[#c8ff77]/25 blur-3xl" />
-          <div className="relative max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[.16em] text-[#cdff86]">
-              Interview Prep
-            </p>
-            <h1 className="font-display mt-4 text-3xl font-bold tracking-tight sm:text-5xl">
-              Meet your AI interviewer.
-            </h1>
-            <p className="mt-4 text-sm leading-7 text-white/70 sm:text-base">
-              Choose a role and answer aloud. Get a score and detailed feedback
-              after your last question.
-            </p>
-          </div>
+      <div className="studio-content">
+        <header className="banner">
+          <p>
+            <FiMic /> Interview Prep
+          </p>
+          <h1>Meet your AI interviewer</h1>
+          <span>
+            Answer aloud or type. Orbit adapts each follow-up to your answers
+            and gives you a detailed review.
+          </span>
         </header>
         <section className="mt-6 mx-0 rounded-[1.25rem] border border-[#e2e2f0] bg-white p-5 shadow-[0_18px_45px_-28px_rgba(16,42,67,.28)]  sm:p-8">
           <div className="grid gap-7 lg:grid-cols-[1fr_270px]">
@@ -500,12 +548,16 @@ export default function InterviewPage() {
                 Build your session
               </p>
               <h2 className="font-display mt-1 text-2xl font-bold tracking-tight">
-                Start with the role in front of you.
+                Choose your interview settings
               </h2>
-              <label className="mt-6 block text-sm font-bold text-[#2f5150]">
+              <label
+                htmlFor="target-role"
+                className="mt-6 block text-sm font-bold text-[#2f5150]"
+              >
                 Target role
               </label>
               <input
+                id="target-role"
                 value={targetRole}
                 onChange={(event) => setTargetRole(event.target.value)}
                 maxLength={120}
@@ -547,7 +599,7 @@ export default function InterviewPage() {
                       <p className="mt-3 font-display text-sm font-bold">
                         {label}
                       </p>
-                      <p className="mt-1 text-xs leading-5 text-[#71847f]">
+                      <p className="mt-1 text-xs leading-5 text-ink-soft">
                         {copy}
                       </p>
                     </button>
@@ -563,7 +615,7 @@ export default function InterviewPage() {
                         type="button"
                         key={level}
                         onClick={() => setDifficulty(level)}
-                        className={`flex-1 rounded-lg px-2 py-2 text-xs font-bold transition ${difficulty === level ? "bg-white text-[#191932] shadow-sm" : "text-[#71847f]"}`}
+                        className={`flex-1 rounded-lg px-2 py-2 text-xs font-bold transition ${difficulty === level ? "bg-white text-[#191932] shadow-sm" : "text-ink-soft"}`}
                       >
                         {level}
                       </button>
@@ -571,10 +623,14 @@ export default function InterviewPage() {
                   </div>
                 </div>
                 <div>
-                  <label className="text-sm font-bold text-[#2f5150]">
+                  <label
+                    htmlFor="question-count"
+                    className="text-sm font-bold text-[#2f5150]"
+                  >
                     Questions
                   </label>
                   <select
+                    id="question-count"
                     value={totalQuestions}
                     onChange={(event) =>
                       setTotalQuestions(Number(event.target.value))
@@ -600,7 +656,7 @@ export default function InterviewPage() {
                 type="button"
                 onClick={startInterview}
                 disabled={loading || !targetRole.trim()}
-                className="mt-7 flex w-full items-center justify-center gap-3 rounded-xl bg-[#191932] px-5 py-3.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-[#163a5f] disabled:cursor-not-allowed disabled:translate-y-0 disabled:bg-[#b6c2bf]"
+                className="action mt-7 w-full"
               >
                 {loading ? (
                   <>
@@ -632,14 +688,15 @@ export default function InterviewPage() {
                   again.
                 </li>
                 <li className="flex gap-3">
-                  <span className="font-mono-num text-[#cdff86]">03</span>Choose
-                  Next question once your answer has been captured.
+                  <span className="font-mono-num text-[#cdff86]">03</span>Pause
+                  for three seconds or select Next to submit your answer. Say “I
+                  don’t know” to move on.
                 </li>
               </ul>
               <p className="mt-8 border-t border-white/10 pt-5 text-xs leading-5 text-white/75">
                 Face tracking runs on this device. Your browser may send audio
-                to its speech service. Only your transcript is submitted for
-                scoring.
+                to its speech service. Your transcript is sent after each turn
+                for follow-ups and saved for the final review.
               </p>
             </aside>
           </div>

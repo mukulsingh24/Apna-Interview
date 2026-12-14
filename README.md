@@ -1,107 +1,166 @@
-# Apna Interview V2
+# Apna Interview
 
-A modern career-preparation studio for resume ATS reviews, job matching, interview practice, and focused career coaching.
+[Live app](https://apnainterview9.vercel.app) · [API health](https://server-chi-self-68.vercel.app/health) · [Local setup](#local-setup) · [Deployment](#deployment)
 
-**Live app:** https://apnainterview9.vercel.app
-**API health:** https://server-chi-self-68.vercel.app/health
+Apna Interview helps job seekers check a resume, find open roles, track applications and practice interviews. Upload a PDF once during a session to rank listings or compare it with a specific job description. Practice a role with Orbit, the voice interviewer, then review your answers and scores.
 
-## Production architecture
+## Features
+
+| Workspace | What you can do |
+| --- | --- |
+| Dashboard | Review recent activity and your latest resume, job match and interview scores. |
+| Resume Check | Upload a text-based PDF up to 5 MB. Get a score out of 100 with feedback on sections, skills, readability and evidence of impact. |
+| Job Search | Filter openings by role, employer, location, work mode, job type and keywords. Sort by recency or resume match. |
+| Job Match | Paste a job description to compare required skills and keywords with your resume. |
+| Interview Prep | Choose a role, difficulty and technical, behavioral or mixed interview. Answer by voice or keyboard and receive a question-by-question review. |
+| History | Review past scores, reopen external job listings and confirm which applications you submitted. |
+| Profile and Orbit | Set your target role and skills. Ask the career coach for suggestions based on your profile and recent results. |
+
+### Job sources and tracking
+
+The API reads employer boards from [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api), [Greenhouse](https://developers.greenhouse.io/job-board.html) and [Lever](https://github.com/lever/postings-api). The [board configuration](server/src/services/jobBoards.ts) lists the employers. The combined feed also includes a page of recent remote openings from [Himalayas](https://himalayas.app/api). Use **Remote jobs on Himalayas** to search that directory by keyword and country across pages.
+
+The combined feed is cached for two minutes per API instance. **Refresh** requests a new check. Coverage and freshness depend on each source. Employer mix prioritizes different companies on the first page. With a resume, the default ranking weights recognized skills at 70% and keywords at 30%. If only one is available, it receives the full weight.
+
+Selecting **Apply** opens the external listing and saves it under **History → Applications**. After submitting on the external site, choose **Mark as applied**. The application status is self-reported. Reopening a listing preserves the status.
+
+### Adaptive interviews
+
+1. Open **Interview Prep** over HTTPS or localhost, choose a role and select 3, 5, 7 or 10 questions.
+2. Start the session. Allow microphone access for dictation and camera access for video. You can turn video off or type instead.
+3. When the interviewer finishes speaking, answer aloud. A finalized transcript advances after three seconds of silence. Disable auto-advance to use **Next** manually.
+4. Orbit builds the next question from the conversation. Saying “I don’t know” moves to a new topic. Editing an earlier answer replaces later turns.
+5. Finish to see your score, feedback and recommended topics. An incomplete session can resume while the page stays open.
+
+Video and face coordinates stay in the browser. Speech recognition may use the browser vendor’s speech service. The API saves submitted transcripts and can send them to the configured AI provider. Resume and job match scoring use local server logic. Job providers never receive resume text.
+
+## Architecture
 
 ```text
-Next.js on Vercel
-  └─ Firebase Authentication issues an ID token
-       └─ Express API on Vercel verifies the token with Firebase Admin
-            └─ Apna Interview Supabase Postgres stores per-user data
+Next.js client on Vercel
+  ├── Firebase Authentication (email/password and Google)
+  ├── Web Speech API and MediaPipe face detection
+  └── HTTPS requests with Firebase ID tokens
+        └── Express API on Vercel
+              ├── Firebase Admin token verification
+              ├── Prisma → Supabase Postgres
+              ├── Public job feeds
+              └── Groq or Gemini for interviews and coaching
 ```
 
-- Authentication is hosted by **Firebase Authentication**.
-- The backend is the Express API in `server/`, deployed as a Vercel serverless function.
-- Persistent application data is stored in **Apna Interview's Supabase Postgres** database. The deleted Archscale Supabase project is not used anywhere in this application.
-- The API verifies the Firebase user token and scopes every database read and write to that user.
-- Resume ATS and job-match scoring are deterministic local server logic; PDFs and resumes are not sent to an LLM for scoring.
-- Interview generation, evaluation, and Orbit career coach use Gemini Flash Lite through a server-only, API-restricted key. If a provider is unavailable, quality local fallbacks keep practice flows usable. `GROQ_API_KEY` remains an optional alternate provider.
+| Layer | Technologies |
+| --- | --- |
+| Web | Next.js 16, React 19, TypeScript, Tailwind CSS 4, React Icons |
+| API | Node.js 24, Express, TypeScript, Multer, pdf-parse |
+| Data | PostgreSQL, Prisma 7, Supabase |
+| Voice and camera | Browser speech synthesis and recognition, MediaPipe Tasks Vision |
 
-## V2 capabilities
+## Project structure
 
-- Modern Career Studio UI with dashboard, activity, profile, responsive navigation, and Orbit coach.
-- Explainable ATS scoring with section, contact, skill, evidence, action-verb, and measurable-result checks.
-- Resume-to-job matching with matched/missing skills, role terms, and concrete recommendations.
-- Timed voice interviews with spoken questions, live transcription, a mirrored camera preview, and on-device face tracking. Completed interviews retain the existing transcript review, scorecards and history.
-
-- Firebase email/password and Google authentication.
-- User-isolated profile, resume, job-match, and interview history.
-
-### Voice interview
-
-Open `/interview` on HTTPS or localhost and select **Start voice interview**. Allow camera and microphone access. The interviewer reads each question using browser speech synthesis. When the status changes to **Listening**, respond aloud. Editing the transcript mutes dictation. Select **Unmute** to continue speaking. Browser speech services may process audio remotely. Where speech recognition is unavailable, type your answer.
-
-**Video off** releases the camera. **End** stops playback, dictation and video. Incomplete sessions can resume on the same page. Scoring uses the submitted answers only. The video and face coordinates stay in the browser.
-
-The client serves the [MediaPipe BlazeFace short-range model](https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite) locally. The npm dev and build scripts copy the matching WebAssembly runtime from `@mediapipe/tasks-vision` into `public/vision`.
-## Local development
-
-### Frontend
-
-```bash
-cd client
-npm install
-copy .env.example .env.local
-npm run dev
+```text
+client/
+  app/                   Public pages, authentication and dashboard routes
+  components/            Shared controls, resume tools and interview room
+  public/                Static assets and face detection model
+  scripts/               Vision runtime setup and UI text checks
+server/
+  api/index.ts           Vercel entry point
+  prisma/                Database schema and migrations
+  src/
+    config/              Firebase Admin and Prisma clients
+    controllers/         Account, interview and analysis handlers
+    middleware/          Authentication and uploads
+    routers/             Express routes
+    services/            Job providers, scoring and AI integrations
+  tests/                 Node test suite
 ```
 
-### API
+## Local setup
 
-```bash
+Install Node.js 24 and npm. Prepare a PostgreSQL database and a Firebase project with email/password and Google sign-in enabled. Add localhost to the Firebase authorized domains for development.
+
+```sh
+git clone https://github.com/mukulsingh24/Apna-Interview.git
+cd Apna-Interview
+```
+
+Copy [client/.env.example](client/.env.example) to `client/.env.local` and [server/.env.example](server/.env.example) to `server/.env`. Replace the placeholders before installing the API dependencies.
+
+| File | Settings |
+| --- | --- |
+| `client/.env.local` | Set the six `NEXT_PUBLIC_FIREBASE_*` fields from the Firebase web app configuration. Set `NEXT_PUBLIC_API_URL=http://localhost:5050`. |
+| `server/.env` | Set `PORT=5050`, `CLIENT_ORIGIN=http://localhost:3000` and `DATABASE_URL` for your development database. |
+| `server/.env` | Set `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` from the same Firebase project's service account. Preserve the escaped line breaks in the private key. |
+| `server/.env` | Optionally set `GROQ_API_KEY` and `GROQ_MODEL` or `GEMINI_API_KEY` and `GEMINI_MODEL`. Groq takes precedence. Remove unused key placeholders to enable the local fallback. |
+
+Keep private keys, database credentials and model API keys on the server. Never commit environment files containing secrets.
+
+### Start the API
+
+```sh
 cd server
-npm install
-copy .env.example .env
+npm ci
+npx prisma migrate deploy
 npm run dev
 ```
 
-The frontend runs on `http://localhost:3000`; the API runs on `http://localhost:5050`.
+Check [localhost:5050/health](http://localhost:5050/health) for database connectivity.
 
-### Required environment variables
+### Start the web app
 
-`client/.env.local`
+In a second terminal from the repository root, run
 
-```env
-NEXT_PUBLIC_FIREBASE_API_KEY=...
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=...
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=...
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
-NEXT_PUBLIC_FIREBASE_APP_ID=...
-NEXT_PUBLIC_API_URL=http://localhost:5050
+```sh
+cd client
+npm ci
+npm run dev
 ```
 
-`server/.env`
+Open [localhost:3000](http://localhost:3000). The development and production build scripts copy the matching MediaPipe WebAssembly runtime into `public/vision`.
 
-```env
-PORT=5050
-CLIENT_ORIGIN=http://localhost:3000
-DATABASE_URL=postgresql://postgres.<apna-interview-project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?pgbouncer=true
-FIREBASE_PROJECT_ID=...
-FIREBASE_CLIENT_EMAIL=...
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+## API reference
 
-# Gemini powers hosted interview and Orbit responses. Keep this server-only.
-GEMINI_API_KEY=...
-GEMINI_MODEL=gemini-flash-lite-latest
+All routes below except the health check require an `Authorization: Bearer <Firebase ID token>` header. The server scopes stored records to the authenticated Firebase UID.
 
-# Optional alternate LLM provider; it takes precedence when configured.
-GROQ_API_KEY=...
-GROQ_MODEL=openai/gpt-oss-20b
-```
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Check API and database connectivity |
+| GET, PUT | `/api/profile` | Read or save the career profile |
+| POST | `/api/resume/upload` | Analyze a PDF |
+| POST | `/api/job-match/search` | Search jobs and optionally rank by resume |
+| POST | `/api/job-match/analyze` | Compare a resume and a job description |
+| GET, POST | `/api/job-match/applications` | List or record external openings |
+| PATCH | `/api/job-match/applications/:id` | Confirm or undo an application |
+| POST | `/api/interview/start` | Start a session with one question |
+| POST | `/api/interview/:id/next` | Submit an answer and request the next turn |
+| POST | `/api/interview/:id/complete` | Score a completed interview |
+| GET | `/api/{resume,job-match,interview}/history` | Load activity for the selected module |
+| POST | `/api/chat` | Ask Orbit for career guidance |
 
 ## Validation
 
-```bash
-cd server && npm run build
-cd client && npm run lint && npm run build
+From the repository root, run
+
+```sh
+cd server
+npm run build
+node --test tests/jobs-interview.test.mjs
+cd ../client
+npm run lint
+npm run build
 ```
 
-## Deployment notes
+The job and interview tests use mocked provider responses. Client lint also checks JSX and UI strings for corrupted punctuation.
 
-The Vercel frontend project uses `client` as its root directory. The separate API project uses `server` as its root directory. Both track `main` for production deployments. Production environment variables are configured in each Vercel project; the Apna Interview `DATABASE_URL` and Firebase Admin credentials are stored only as Vercel secrets, never in Git.
+## Deployment
 
-For a new production domain, add it to Firebase Authentication's Authorized Domains and update the API's `CLIENT_ORIGIN` secret.
+Both Vercel projects deploy from the `main` branch of this repository.
+
+| Project | Root directory | Production |
+| --- | --- | --- |
+| `apna-interview` | `client/` | [Next.js web app](https://apnainterview9.vercel.app) |
+| `server` | `server/` | [Express API](https://server-chi-self-68.vercel.app) |
+
+Configure each project's environment variables separately. Set the client's `NEXT_PUBLIC_API_URL` to the deployed API origin and the API's `CLIENT_ORIGIN` to the web app origin. Add the production web domain to Firebase Authentication's authorized domains.
+
+For schema changes, review the migration and run `npx prisma migrate deploy` from `server/` against the intended database before releasing code that uses it. After deployment, check the [health endpoint](https://server-chi-self-68.vercel.app/health) and the sign-in flow.
