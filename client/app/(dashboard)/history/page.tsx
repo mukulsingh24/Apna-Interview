@@ -13,7 +13,7 @@ import {
   FiFileText,
   FiTarget,
   FiBriefcase,
-  FiMic,
+  FiMessageSquare,
   FiClock,
   FiArrowUpRight,
 } from "react-icons/fi";
@@ -58,7 +58,7 @@ const icons = {
   resume: FiFileText,
   job: FiTarget,
   application: FiBriefcase,
-  interview: FiMic,
+  interview: FiMessageSquare,
 };
 
 function applicationActivity(item: Application): Activity {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import {
   FiArrowUpRight,
   FiArrowRight,
-  FiMic,
+  FiMessageSquare,
   FiFileText,
   FiBriefcase,
   FiGrid,
@@ -11,7 +11,6 @@ import {
 import { useEffect, useState } from "react";
 import { useWorkspace } from "@/components/dashboard/ResumeContext";
 import { api } from "@/components/dashboard/api";
-import VoiceArt from "@/components/VoiceArt";
 
 type Row = {
   atsScore?: number;
@@ -37,7 +36,7 @@ const tools = [
     name: "Practice",
     copy: "Try a voice interview with adaptive follow-ups.",
     href: "/interview",
-    icon: FiMic,
+    icon: FiMessageSquare,
   },
 ];
 export default function Dashboard() {
@@ -78,7 +77,6 @@ export default function Dashboard() {
             Start practice <FiArrowRight />
           </Link>
         </div>
-        <VoiceArt />
       </div>
       <div className="mt-5 grid gap-4 md:grid-cols-3">
         {tools.map(({ name, href, icon: Icon, copy }) => (

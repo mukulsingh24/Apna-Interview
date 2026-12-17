@@ -3,7 +3,7 @@ import {
   FiActivity,
   FiTarget,
   FiEdit3,
-  FiMic,
+  FiMessageSquare,
   FiTrendingUp,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
@@ -38,7 +38,7 @@ const features: Feature[] = [
       "Get focused suggestions that turn vague bullets into evidence-led statements without inventing experience.",
   },
   {
-    icon: FiMic,
+    icon: FiMessageSquare,
     title: "Interview Preparation",
     description:
       "Answer role-specific questions aloud with an AI interviewer, live camera preview and feedback on your answers.",

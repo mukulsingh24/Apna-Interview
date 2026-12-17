@@ -18,7 +18,7 @@ type Message = {
 const welcome: Message = {
   role: "assistant",
   content:
-    "Hi, I’m Orbit. Ask me about your resume, target role, job match, or how to prepare for an interview.",
+    "Ask me about your resume, target role, job match, or how to prepare for an interview.",
 };
 
 export default function CareerCoach() {
@@ -65,7 +65,7 @@ export default function CareerCoach() {
       const data = await response.json();
 
       if (!response.ok)
-        throw new Error(data.message || "Orbit could not reply right now.");
+        throw new Error(data.message || "The coach couldn’t reply right now.");
 
       setMessages((current) => [
         ...current,
@@ -75,7 +75,7 @@ export default function CareerCoach() {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : "Orbit could not reply right now.",
+          : "The coach couldn’t reply right now.",
       );
     } finally {
       setLoading(false);
@@ -88,14 +88,13 @@ export default function CareerCoach() {
         type="button"
         onClick={() => setIsOpen(true)}
         className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-2xl bg-[#191932] p-2 sm:px-4 sm:py-3 text-left text-white shadow-[0_18px_45px_-14px_rgba(16,42,67,0.55)] transition hover:-translate-y-0.5 hover:bg-[#163a5f] sm:bottom-7 sm:right-7"
-        aria-label="Open Orbit career coach"
+        aria-label="Open career coach"
       >
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c8ff77] text-[#191932]">
           <FiZap size={18} />
         </span>
         <span className="hidden pr-1 sm:block">
-          <span className="block text-sm font-semibold">Ask Orbit</span>
-          <span className="block text-xs text-white/65">Career coach</span>
+          <span className="block text-sm font-semibold">Career coach</span>
         </span>
       </button>
     );
@@ -104,7 +103,7 @@ export default function CareerCoach() {
   return (
     <section
       id="career-coach"
-      aria-label="Orbit career coach"
+      aria-label="career coach"
       className="fixed bottom-4 right-4 z-50 flex h-[min(680px,calc(100dvh-3.5rem))] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-[1.25rem] border border-[#dfdeef] bg-white shadow-[0_28px_80px_-24px_rgba(16,42,67,0.4)] sm:bottom-7 sm:right-7"
     >
       <header className="flex items-center justify-between bg-[#191932] px-5 py-4 text-white">
@@ -113,8 +112,7 @@ export default function CareerCoach() {
             <FiZap size={19} />
           </span>
           <div>
-            <h2 className="font-display text-sm font-bold">Orbit</h2>
-            <p className="text-xs text-white/65">Career coach</p>
+            <h2 className="font-display text-sm font-bold">Career coach</h2>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -139,7 +137,7 @@ export default function CareerCoach() {
 
       <div className="scrollbar-thin flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(circle_at_top,#e5faf4,transparent_40%)] px-4 py-5">
         <div className="mx-auto mb-5 max-w-[285px] rounded-xl border border-[#d9eee7] bg-white/80 px-3 py-2 text-center text-xs leading-5 text-[#53706b]">
-          Orbit can use your latest profile and scores to keep guidance
+          Your coach can use your latest profile and scores to keep guidance
           relevant.
         </div>
         {messages.map((message, index) => (

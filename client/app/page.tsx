@@ -9,11 +9,10 @@ import {
   FiBriefcase,
   FiFileText,
   FiVolume2,
-  FiMic,
+  FiMessageSquare,
   FiRefreshCw,
 } from "react-icons/fi";
 import Brand from "@/components/Brand";
-import VoiceArt from "@/components/VoiceArt";
 
 const examples = [
   [
@@ -47,7 +46,7 @@ const features = [
   },
   {
     title: "Practice",
-    icon: FiMic,
+    icon: FiMessageSquare,
     copy: "Practice aloud with follow-up questions based on your answers, then review your score.",
     href: "/interview",
   },
@@ -101,11 +100,10 @@ export default function Home() {
             </div>
           </div>
           <div className="showcase" id="preview">
-            <VoiceArt />
             <div className="sample">
               <div className="mb-4 flex items-center justify-between gap-4 text-xs font-bold">
                 <span className="flex items-center gap-2 text-primary-dark">
-                  <FiMic /> Try a question
+                  <FiMessageSquare /> Try a question
                 </span>
                 <button
                   className="inline-flex items-center gap-2"

@@ -146,14 +146,6 @@ h3,
   color: white;
   overflow: hidden;
 }
-@keyframes equalize {
-  from {
-    transform: scaleY(0.41);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
 .landing h2,
 .auth-shell h2 {
   font-size: clamp(28px, 3vw, 44px);
@@ -220,9 +212,7 @@ a.panel:hover {
 .banner > p {
   color: #cdff86;
 }
-.auth-shell .sound-art {
-  margin-bottom: 8%;
-}
+
 .auth-shell section {
   width: min(440px, 94%);
   margin: auto;
@@ -374,9 +364,6 @@ a.panel:hover {
   }
   .site-nav {
     min-height: 72px;
-  }
-  .sound-art {
-    height: 206px;
   }
 
   .brand {
@@ -579,22 +566,33 @@ a.action,
 }
 .showcase {
   position: relative;
-  padding-bottom: 5px;
-  scroll-margin-top: 2rem;
-}
-.mic-art {
+  isolation: isolate;
   width: 100%;
-  display: block;
-  overflow: visible;
+  padding: clamp(36px, 5vw, 74px) clamp(14px, 2vw, 28px);
+  scroll-margin-top: 2rem;
+  border-radius: 32px;
+  background:
+    repeating-radial-gradient(
+      ellipse at 100% 120%,
+      transparent 0 18px,
+      #ffffff24 19px 20px
+    ),
+    linear-gradient(135deg, #102150, #2854f5);
 }
-.showcase .mic-art {
-  margin-top: -1%;
-  margin-bottom: -14%;
+.showcase:before,
+.showcase:after {
+  position: absolute;
+  content: "";
+  width: 80%;
+  inset: 15% 10%;
+  background: #b2ccff;
+  border-radius: 24px;
+  transform: rotate(-8deg);
+  z-index: -1;
 }
-.beat {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: equalize 0.92s ease-in-out infinite alternate;
+.showcase:after {
+  background: #caff93;
+  transform: rotate(6deg);
 }
 .sample {
   position: relative;
@@ -631,12 +629,14 @@ a.action,
 #tools {
   border-top: 1px solid var(--color-border);
 }
-.auth-shell aside .mic-art {
-  margin: auto auto 28px;
-  max-width: 420px;
-}
 .auth-shell aside {
-  background: linear-gradient(140deg, #0e1c3e, #1a3571);
+  background:
+    repeating-radial-gradient(
+      ellipse at 0 135%,
+      transparent 0 26px,
+      #97acff22 27px 28px
+    ),
+    linear-gradient(150deg, #0d1b3c 35%, #2046c2);
 }
 .panel,
 .listing {
@@ -679,12 +679,14 @@ a.action,
   color: white;
   border-radius: 26px;
 }
-.welcome .mic-art {
-  position: absolute;
-  right: 2%;
-  width: 37%;
-  max-width: 420px;
-  top: 4%;
+.welcome {
+  background:
+    repeating-radial-gradient(
+      ellipse at 105% 150%,
+      transparent 0 26px,
+      #829cff38 27px 28px
+    ),
+    linear-gradient(110deg, #102450 48%, #2854f5);
 }
 .welcome > div {
   width: 60%;
@@ -818,13 +820,12 @@ a.action,
 }
 .session-info {
   border-radius: 20px;
-  background: #102450;
+  background: linear-gradient(150deg, #102450 55%, #2348c2);
   color: white;
   padding: 28px;
-}
-.session-info .mic-art {
-  max-width: 300px;
-  margin: 0 auto 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 .session-info p {
   font-size: 14px;
@@ -875,9 +876,7 @@ a.action,
   .welcome > div {
     width: 100%;
   }
-  .welcome .mic-art {
-    display: none;
-  }
+
   .brand {
     font-size: 17px;
   }

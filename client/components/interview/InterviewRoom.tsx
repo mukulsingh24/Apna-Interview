@@ -2,8 +2,6 @@ import { useState } from "react";
 import {
   FiSend,
   FiClock,
-  FiMic,
-  FiMicOff,
   FiPhoneOff,
   FiRotateCcw,
   FiVideo,
@@ -38,7 +36,6 @@ export default function InterviewRoom({
   time,
   answer,
   save,
-
   next,
   busy,
   error,
@@ -49,9 +46,17 @@ export default function InterviewRoom({
   const [typing, setTyping] = useState(false);
 
   const last = index === session.totalQuestions - 1;
-  const voice = useVoiceTurn(question, answer, save, busy, () => {
-    if (!busy && !typing && answer.trim() && !error) advance();
-  });
+  const voice = useVoiceTurn(
+    question,
+    answer,
+    save,
+    busy,
+    () => {
+      if (!busy && !typing && answer.trim() && !error) advance();
+    },
+    typing,
+    Boolean(error),
+  );
   function advance() {
     if (last) return end();
     next(voice.nudge);
@@ -64,13 +69,21 @@ export default function InterviewRoom({
       ? voice.speaking
         ? "Speaking"
         : "Preparing audio"
-      : typing
-        ? "Keyboard on"
-        : voice.muted
-          ? "Mic muted"
-          : voice.listening
-            ? "Listening"
-            : "Starting mic";
+      : error
+        ? "Answer saved in this tab"
+        : typing
+          ? "Keyboard on"
+          : voice.muted
+            ? voice.queued
+              ? "Muted · Sending your answer…"
+              : "Muted · Unmute to speak or type your answer"
+            : voice.listening
+              ? voice.queued
+                ? "Answer captured · Pause to send"
+                : "Listening"
+              : voice.queued
+                ? "Sending your answer…"
+                : "Starting voice input…";
 
   return (
     <main className={styles.room}>
@@ -86,7 +99,7 @@ export default function InterviewRoom({
       <div className={styles.stage}>
         <section aria-label="AI interviewer" className={styles.host}>
           <span className="flex items-center gap-2 text-sm">
-            <FiVolume2 /> Orbit · AI interviewer
+            <FiVolume2 /> Interviewer
           </span>
           <div
             className={styles.orb}
@@ -134,17 +147,13 @@ export default function InterviewRoom({
               Camera off
             </div>
           )}
-          <span className="absolute bottom-4 left-4 flex items-center gap-2 rounded-full bg-black/60 px-4 py-2 text-sm">
-            {voice.muted ? <FiMicOff /> : <FiMic />} You
-          </span>
         </section>
       </div>
       <div className="px-4 pt-3 text-center text-sm">
         <span role="status" className="text-indigo-100">
           {state}
-          {!busy && !voice.asking && !!answer.trim() && " · Answer captured"}
         </span>
-        {voice.nudge && !answer.trim() && !busy && !typing && (
+        {voice.nudge && !voice.muted && !answer.trim() && !busy && !typing && (
           <p className="mt-2 text-sm text-blue-200">
             Take your time. Start with one small step, or say “pass” for an
             easier prompt.
@@ -158,12 +167,12 @@ export default function InterviewRoom({
             </button>
           </p>
         )}
-        {!typing && !voice.muted && voice.listening && (
-          <span className="ml-2 text-sm text-slate-300">
-            Pause to send your answer
-          </span>
+        {!typing && !busy && !voice.asking && !error && answer.trim() && (
+          <button className={styles.send} onClick={advance}>
+            <FiSend /> Send now
+          </button>
         )}
-        {voice.micError && (
+        {voice.micError && !voice.queued && (
           <p role="alert" className="text-amber-200">
             {voice.micError}
           </p>
@@ -172,7 +181,7 @@ export default function InterviewRoom({
           <button
             className="ml-4 underline"
             onClick={() => {
-              voice.mute(!typing);
+              voice.mute(!typing, !typing);
               setTyping(!typing);
             }}
           >
@@ -214,7 +223,8 @@ export default function InterviewRoom({
       <footer className={styles.controls}>
         <div className="flex gap-2">
           <button
-            disabled={busy}
+            className={styles.mute}
+            disabled={busy || !!error}
             title={voice.muted ? "Unmute" : "Mute"}
             aria-pressed={voice.muted}
             onClick={() => {
@@ -222,7 +232,7 @@ export default function InterviewRoom({
               voice.mute(!voice.muted);
             }}
           >
-            {voice.muted ? <FiMicOff /> : <FiMic />}
+            {voice.muted ? "Unmute" : "Mute"}
           </button>
           <button
             title={video ? "Turn camera off" : "Turn camera on"}

@@ -6,6 +6,8 @@ export function useVoiceTurn(
   save: (value: string) => void,
   busy: boolean,
   onPause: () => void,
+  typing: boolean,
+  failed: boolean,
 ) {
   const [nudge, setNudge] = useState("");
   const [replays, setReplays] = useState(0);
@@ -18,10 +20,44 @@ export function useVoiceTurn(
   const [micError, setMicError] = useState("");
   const submit = useEffectEvent(onPause);
   const getAnswer = useEffectEvent(() => answer);
-  const updateTranscript = useEffectEvent((text: string) =>
-    save(text.slice(0, 6000)),
-  );
+  const [pending, setPending] = useState<{
+    id: number;
+    text: string;
+    delay: number;
+  } | null>(null);
+  const capture = useEffectEvent((value: string, final: boolean) => {
+    const text = value.slice(0, 6000).trim();
+    if (!text) return;
+    save(text);
+    setPending({ id: question.id, text, delay: final ? 2200 : 4200 });
+  });
   const asking = finished !== turn;
+  // Sending belongs to the answer, not to the lifetime of a speech recognizer.
+  // Switching to the keyboard, replaying or leaving the room suspends the send.
+  const queued =
+    !asking &&
+    !busy &&
+    !typing &&
+    !failed &&
+    pending?.id === question.id &&
+    pending.text === answer;
+  useEffect(() => {
+    if (!queued || !pending) return;
+    const timer = window.setTimeout(
+      () => {
+        setPending(null);
+        submit();
+      },
+      muted ? 500 : pending.delay,
+    );
+    const cancel = () => window.clearTimeout(timer);
+    window.addEventListener("pagehide", cancel);
+    return () => {
+      cancel();
+      window.removeEventListener("pagehide", cancel);
+    };
+  }, [queued, pending, muted]);
+
   useEffect(() => {
     if (asking || muted || busy || answer.trim()) return;
     const timer = window.setTimeout(() => setNudge(turn), 13000);
@@ -97,27 +133,23 @@ export function useVoiceTurn(
   }, [asking, turn, question.question, question.acknowledgment]);
 
   useEffect(() => {
-    if (asking || muted || busy) return;
+    if (asking || muted || busy || failed || typing) return;
     const Recognition =
       window.SpeechRecognition ?? window.webkitSpeechRecognition;
     let closed = false;
     let recognition: SpeechRecognition | undefined;
     let timer: number;
-    let silence: number;
-    function scheduleSend(delay: number) {
-      window.clearTimeout(silence);
-      silence = window.setTimeout(() => {
-        if (!closed && getAnswer().trim()) submit();
-      }, delay);
-    }
     function pause(message: string) {
       if (closed) return;
       closed = true;
+      window.clearTimeout(timer);
+      recognition?.abort();
       setListening(false);
       setMicError(message);
       setMuted(true);
     }
     function listen() {
+      if (closed) return;
       if (!Recognition) {
         pause(
           "This browser doesn’t support dictation. Use Chrome or type your answer.",
@@ -134,27 +166,34 @@ export function useVoiceTurn(
         mic.onstart = () => {
           if (!closed) setListening(true);
         };
-        mic.onspeechstart = () => window.clearTimeout(silence);
+        mic.onspeechstart = () => {
+          if (closed || mic !== recognition) return;
+          // Allow a continuation, but never lose the send if no more results arrive.
+          setPending((p) =>
+            p?.id === question.id ? { ...p, delay: 6500 } : p,
+          );
+        };
         mic.onspeechend = () => {
-          if (!closed && getAnswer().trim()) scheduleSend(3000);
+          if (closed || mic !== recognition) return;
+          setPending((p) =>
+            p?.id === question.id ? { ...p, delay: 2200 } : p,
+          );
         };
         mic.onresult = (event) => {
-          if (closed) return;
-          window.clearTimeout(silence);
-          const words = Array.from(event.results, (result) =>
-            result[0].transcript.trim(),
-          );
-          const text = [prefix, ...words].filter(Boolean).join(" ");
-          updateTranscript(text);
-          if (text)
-            scheduleSend(
-              Array.from(event.results).every((result) => result.isFinal)
-                ? 3000
-                : 5000,
+          if (closed || mic !== recognition) return;
+          const results = Array.from(event.results);
+          const words = results
+            .map((result) => result[0].transcript.trim())
+            .filter(Boolean);
+          if (words.length)
+            capture(
+              [prefix, ...words].filter(Boolean).join(" "),
+              results.every((result) => result.isFinal),
             );
         };
         mic.onerror = (event) => {
-          if (closed || event.error === "no-speech") return;
+          if (closed || mic !== recognition || event.error === "no-speech")
+            return;
           pause(
             event.error === "not-allowed" ||
               event.error === "service-not-allowed"
@@ -163,9 +202,9 @@ export function useVoiceTurn(
           );
         };
         mic.onend = () => {
-          if (closed) return;
+          if (closed || mic !== recognition) return;
+          recognition = undefined;
           setListening(false);
-          if (getAnswer().trim()) scheduleSend(3000);
           timer = window.setTimeout(listen, 350);
         };
         mic.start();
@@ -173,12 +212,10 @@ export function useVoiceTurn(
         pause("Microphone unavailable. Unmute to retry or type your answer.");
       }
     }
-    if (getAnswer().trim()) scheduleSend(3500);
     timer = window.setTimeout(listen, 250);
     function cancel() {
       closed = true;
       window.clearTimeout(timer);
-      window.clearTimeout(silence);
       recognition?.abort();
     }
     window.addEventListener("pagehide", cancel);
@@ -186,9 +223,10 @@ export function useVoiceTurn(
       window.removeEventListener("pagehide", cancel);
       cancel();
     };
-  }, [asking, muted, turn, busy]);
+  }, [asking, muted, turn, busy, question.id, typing, failed]);
 
-  function mute(value: boolean) {
+  function mute(value: boolean, keyboard = false) {
+    if (keyboard) setPending(null);
     setListening(false);
     setMicError("");
     setMuted(value);
@@ -199,6 +237,7 @@ export function useVoiceTurn(
     setReplays((count) => count + 1);
   }
   return {
+    queued,
     nudge: nudge === turn,
     asking,
     speaking,

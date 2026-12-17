@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  FiMic,
+  FiMessageSquare,
+  FiPlay,
   FiCompass,
   FiCpu,
   FiMessageCircle,
@@ -10,7 +11,6 @@ import {
 } from "react-icons/fi";
 import { useWorkspace } from "@/components/dashboard/ResumeContext";
 import Review, { type InterviewResult } from "@/components/interview/Review";
-import VoiceArt from "@/components/VoiceArt";
 import InterviewRoom from "@/components/interview/InterviewRoom";
 import { auth } from "@/app/firebase/firebase";
 
@@ -342,13 +342,13 @@ export default function InterviewPage() {
     <main className="studio-content px-5 py-9">
       <header className="banner">
         <p>
-          <FiMic />
+          <FiMessageSquare />
           Practice
         </p>
         <h1>Meet your interviewer</h1>
         <span>
-          Speak naturally. Orbit listens, responds to your answer and adjusts
-          the challenge as you go.
+          Speak naturally. Your interviewer uses each answer to choose a
+          follow-up and adjust the difficulty.
         </span>
       </header>
       <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_340px]">
@@ -423,19 +423,19 @@ export default function InterviewPage() {
             disabled={loading}
             onClick={startInterview}
           >
-            <FiMic />
+            <FiPlay />
             {loading ? "Preparing your interview…" : "Start interview"}
           </button>
         </section>
         <aside className="session-info">
-          <VoiceArt />
           <h2 className="text-2xl font-bold">
             Take your time
             {profile.fullName ? ", " + profile.fullName.split(" ")[0] : ""}.
           </h2>
           <p>
-            Allow the microphone, then pause when you’ve finished speaking. You
-            can say “pass” or type instead.
+            Allow voice input and wait for “Listening”. Pause or mute after
+            speaking to send your answer. You can also say “pass” or type
+            instead.
           </p>
           <p>
             Camera is optional. Answer text is saved for your review and may be

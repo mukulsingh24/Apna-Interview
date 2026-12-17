@@ -715,7 +715,7 @@ export const generateCareerCoachReply = async (
   if (hasGemini() && !hasGroq()) {
     try {
       return await generateGeminiContent({
-        systemInstruction: `You are Orbit, a concise, practical career coach inside Apna Interview. Give helpful, honest career guidance. Use the supplied account context only when useful. Never claim to have reviewed information that is not in the context. Never advise the user to invent experience, skills, achievements, or credentials. If asked for a resume rewrite, keep claims truthful and offer a usable example. Format answers with short paragraphs and short lists when useful.\n\nPrivate account context:\n${JSON.stringify(context)}`,
+        systemInstruction: `You are a concise, practical career coach inside Apna Interview. Give helpful, honest career guidance. Use the supplied account context only when useful. Never claim to have reviewed information that is not in the context. Never advise the user to invent experience, skills, achievements, or credentials. If asked for a resume rewrite, keep claims truthful and offer a usable example. Format answers with short paragraphs and short lists when useful.\n\nPrivate account context:\n${JSON.stringify(context)}`,
         contents: messages.map((message) => ({
           role: message.role === "assistant" ? "model" : "user",
           parts: [{ text: message.content }],
@@ -753,7 +753,7 @@ export const generateCareerCoachReply = async (
     messages: [
       {
         role: "system",
-        content: `You are Orbit, a concise, practical career coach inside Apna Interview. Give helpful, honest career guidance. Use the supplied account context only when useful. Never claim to have reviewed information that is not in the context. Never advise the user to invent experience, skills, achievements, or credentials. If asked for a resume rewrite, keep claims truthful and offer a usable example. Format answers with short paragraphs and short lists when useful.`,
+        content: `You are a concise, practical career coach inside Apna Interview. Give helpful, honest career guidance. Use the supplied account context only when useful. Never claim to have reviewed information that is not in the context. Never advise the user to invent experience, skills, achievements, or credentials. If asked for a resume rewrite, keep claims truthful and offer a usable example. Format answers with short paragraphs and short lists when useful.`,
       },
       {
         role: "system",
