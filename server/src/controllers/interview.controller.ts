@@ -16,26 +16,22 @@ export const startInterview = async (req: AuthRequest, res: Response) => {
       });
     }
 
-    const { targetRole, difficulty, interviewType, totalQuestions } = req.body;
+    const { targetRole, difficulty, interviewType } = req.body;
     const cleanRole =
       typeof targetRole === "string" ? targetRole.trim().slice(0, 120) : "";
     const cleanDifficulty = typeof difficulty === "string" ? difficulty : "";
     const cleanInterviewType =
       typeof interviewType === "string" ? interviewType : "";
-    const questionCount = Number(totalQuestions);
+    const questionCount = 10;
 
     if (
       !cleanRole ||
       !["Easy", "Medium", "Hard"].includes(cleanDifficulty) ||
-      !["Technical", "Behavioral", "Mixed"].includes(cleanInterviewType) ||
-      !Number.isInteger(questionCount) ||
-      questionCount < 3 ||
-      questionCount > 10
+      !["Technical", "Behavioral", "Mixed"].includes(cleanInterviewType)
     ) {
       return res.status(400).json({
         success: false,
-        message:
-          "Choose a role, valid interview settings, and between 3 and 10 questions.",
+        message: "Choose a role and valid interview settings.",
       });
     }
 
@@ -129,6 +125,7 @@ export const advanceInterview = async (req: AuthRequest, res: Response) => {
       session.difficulty,
       session.interviewType,
       transcript,
+      req.body.needsSupport === true,
     );
     // Editing a previous answer invalidates the rest of that branch.
     const updated = [...questions.slice(0, questionId), next];

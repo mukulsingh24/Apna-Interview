@@ -1,13 +1,14 @@
 import { Response } from "express";
-import pdf from "pdf-parse";
-import { analyzeResumeLocally } from "../services/ats.service.js";
+import { extractText } from "unpdf";
+import {
+  InvalidDocument,
+  unpackReport,
+  analyzeResumeLocally,
+} from "../services/ats.service.js";
 import { AuthRequest } from "../middleware/auth.middleware.js";
 import prisma from "../config/prisma.js";
 
-export const uploadResume = async (
-  req: AuthRequest,
-  res: Response
-) => {
+export const uploadResume = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.file) {
       return res.status(400).json({
@@ -23,7 +24,15 @@ export const uploadResume = async (
       });
     }
 
-    const data = await pdf(req.file.buffer);
+    if (req.file.buffer.subarray(0, 5).toString() !== "%PDF-")
+      throw new InvalidDocument("Choose a valid PDF resume.");
+    const data = await extractText(new Uint8Array(req.file.buffer), {
+      mergePages: true,
+    }).catch(() => {
+      throw new InvalidDocument(
+        "We couldn’t open this PDF. Export a new copy without password protection.",
+      );
+    });
 
     const analysis = analyzeResumeLocally(data.text);
 
@@ -33,7 +42,7 @@ export const uploadResume = async (
         fileName: req.file.originalname,
         atsScore: analysis.atsScore,
         summary: analysis.summary,
-        strengths: analysis.strengths,
+        strengths: { items: analysis.strengths, factors: analysis.factors },
         weaknesses: analysis.weaknesses,
         missingSections: analysis.missingSections,
         suggestions: analysis.suggestions,
@@ -42,10 +51,12 @@ export const uploadResume = async (
 
     return res.status(200).json({
       success: true,
-      analysis: savedAnalysis,
+      analysis: { ...unpackReport(savedAnalysis), examples: analysis.examples },
       resumeText: data.text,
     });
   } catch (err) {
+    if (err instanceof InvalidDocument)
+      return res.status(422).json({ message: err.message });
     console.error("ERROR:", err);
 
     return res.status(500).json({
@@ -55,10 +66,7 @@ export const uploadResume = async (
   }
 };
 
-export const getResumeHistory = async (
-  req: AuthRequest,
-  res: Response
-) => {
+export const getResumeHistory = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user) {
       return res.status(401).json({
@@ -78,7 +86,7 @@ export const getResumeHistory = async (
 
     return res.status(200).json({
       success: true,
-      history,
+      history: history.map(unpackReport),
     });
   } catch (err) {
     console.error("HISTORY ERROR:", err);

@@ -1,12 +1,13 @@
 import { Response } from "express";
-import { analyzeJobMatchLocally } from "../services/ats.service.js";
+import {
+  InvalidDocument,
+  unpackReport,
+  analyzeJobMatchLocally,
+} from "../services/ats.service.js";
 import { AuthRequest } from "../middleware/auth.middleware.js";
 import prisma from "../config/prisma.js";
 
-export const analyzeJobMatch = async (
-  req: AuthRequest,
-  res: Response
-) => {
+export const analyzeJobMatch = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user) {
       return res.status(401).json({
@@ -17,7 +18,7 @@ export const analyzeJobMatch = async (
 
     const { resumeText, jobDescription } = req.body;
 
-    if (!resumeText || !jobDescription) {
+    if (typeof resumeText !== "string" || typeof jobDescription !== "string") {
       return res.status(400).json({
         success: false,
         message: "Resume text and job description are required.",
@@ -33,6 +34,7 @@ export const analyzeJobMatch = async (
 
     const analysis = analyzeJobMatchLocally(resumeText, jobDescription);
 
+    if (req.body.preview === true) return res.json({ analysis });
     const savedAnalysis = await prisma.jobMatchAnalysis.create({
       data: {
         firebaseUid: req.user.uid,
@@ -42,16 +44,18 @@ export const analyzeJobMatch = async (
         missingSkills: analysis.missingSkills,
         matchedKeywords: analysis.matchedKeywords,
         missingKeywords: analysis.missingKeywords,
-        strengths: analysis.strengths,
+        strengths: { items: analysis.strengths, factors: analysis.factors },
         suggestions: analysis.suggestions,
       },
     });
 
     return res.status(200).json({
       success: true,
-      analysis: savedAnalysis,
+      analysis: unpackReport(savedAnalysis),
     });
   } catch (err) {
+    if (err instanceof InvalidDocument)
+      return res.status(422).json({ message: err.message });
     console.error("JOB MATCH ERROR:", err);
 
     return res.status(500).json({
@@ -61,10 +65,7 @@ export const analyzeJobMatch = async (
   }
 };
 
-export const getJobMatchHistory = async (
-  req: AuthRequest,
-  res: Response
-) => {
+export const getJobMatchHistory = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user) {
       return res.status(401).json({
@@ -84,7 +85,7 @@ export const getJobMatchHistory = async (
 
     return res.status(200).json({
       success: true,
-      history,
+      history: history.map(unpackReport),
     });
   } catch (err) {
     console.error("JOB MATCH HISTORY ERROR:", err);

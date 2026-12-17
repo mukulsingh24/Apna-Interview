@@ -7,6 +7,7 @@ export function useVoiceTurn(
   busy: boolean,
   onPause: () => void,
 ) {
+  const [nudge, setNudge] = useState("");
   const [replays, setReplays] = useState(0);
   const turn = question.id + "-" + replays;
   const [finished, setFinished] = useState("");
@@ -21,6 +22,11 @@ export function useVoiceTurn(
     save(text.slice(0, 6000)),
   );
   const asking = finished !== turn;
+  useEffect(() => {
+    if (asking || muted || busy || answer.trim()) return;
+    const timer = window.setTimeout(() => setNudge(turn), 13000);
+    return () => window.clearTimeout(timer);
+  }, [asking, muted, busy, answer, turn]);
 
   useEffect(() => {
     if (!asking) return;
@@ -98,6 +104,12 @@ export function useVoiceTurn(
     let recognition: SpeechRecognition | undefined;
     let timer: number;
     let silence: number;
+    function scheduleSend(delay: number) {
+      window.clearTimeout(silence);
+      silence = window.setTimeout(() => {
+        if (!closed && getAnswer().trim()) submit();
+      }, delay);
+    }
     function pause(message: string) {
       if (closed) return;
       closed = true;
@@ -123,6 +135,9 @@ export function useVoiceTurn(
           if (!closed) setListening(true);
         };
         mic.onspeechstart = () => window.clearTimeout(silence);
+        mic.onspeechend = () => {
+          if (!closed && getAnswer().trim()) scheduleSend(3000);
+        };
         mic.onresult = (event) => {
           if (closed) return;
           window.clearTimeout(silence);
@@ -131,15 +146,12 @@ export function useVoiceTurn(
           );
           const text = [prefix, ...words].filter(Boolean).join(" ");
           updateTranscript(text);
-          // Interim captions can change while the candidate is still speaking.
-          if (
-            text &&
-            Array.from(event.results).every((result) => result.isFinal)
-          ) {
-            silence = window.setTimeout(() => {
-              if (!closed) submit();
-            }, 3000);
-          }
+          if (text)
+            scheduleSend(
+              Array.from(event.results).every((result) => result.isFinal)
+                ? 3000
+                : 5000,
+            );
         };
         mic.onerror = (event) => {
           if (closed || event.error === "no-speech") return;
@@ -153,6 +165,7 @@ export function useVoiceTurn(
         mic.onend = () => {
           if (closed) return;
           setListening(false);
+          if (getAnswer().trim()) scheduleSend(3000);
           timer = window.setTimeout(listen, 350);
         };
         mic.start();
@@ -160,6 +173,7 @@ export function useVoiceTurn(
         pause("Microphone unavailable. Unmute to retry or type your answer.");
       }
     }
+    if (getAnswer().trim()) scheduleSend(3500);
     timer = window.setTimeout(listen, 250);
     function cancel() {
       closed = true;
@@ -185,6 +199,7 @@ export function useVoiceTurn(
     setReplays((count) => count + 1);
   }
   return {
+    nudge: nudge === turn,
     asking,
     speaking,
     muted,

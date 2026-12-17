@@ -1,4 +1,5 @@
 export interface JobMatchAnalysis {
+  factors?: import("./analysis").Factor[];
   id: number;
   firebaseUid?: string;
   jobDescription: string;

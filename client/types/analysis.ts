@@ -1,4 +1,13 @@
+export type Factor = {
+  label: string;
+  points: number;
+  max: number;
+  evidence: string;
+  improve: string;
+};
 export interface Analysis {
+  examples?: string[];
+  factors?: Factor[];
   id?: number;
   firebaseUid?: string;
   fileName?: string | null;

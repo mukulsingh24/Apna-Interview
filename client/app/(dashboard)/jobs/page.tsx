@@ -23,9 +23,12 @@ import {
   recordOpening,
   type Application,
 } from "@/components/dashboard/ApplicationStatus";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 
 type Job = {
+  level?: string;
+  category?: string;
   source: string;
   title: string;
   company: string;
@@ -50,6 +53,10 @@ function JobFacts({ job, compact = false }: { job: Job; compact?: boolean }) {
       </span>
       {job.mode && <span className="job-tag">{job.mode}</span>}
       {job.type && <span className="job-tag">{job.type}</span>}
+      {job.level && job.type !== job.level && (
+        <span className="job-tag">{job.level}</span>
+      )}
+      {job.category && <span className="job-tag">{job.category}</span>}
       {compact && <span className="text-xs font-medium">{job.source}</span>}
     </span>
   );
@@ -64,6 +71,8 @@ type Feed = {
   filters?: Record<"mode" | "type" | "company", string[]>;
 };
 const initial = {
+  category: "",
+  level: "",
   keyword: "",
   role: "",
   location: "",
@@ -73,7 +82,12 @@ const initial = {
 };
 
 export default function Jobs() {
-  const { resume, setResume } = useContext(ResumeContext);
+  const { resume, setResume, profile, setDescription } =
+    useContext(ResumeContext);
+  const router = useRouter();
+  const ranking = resume || profile.skills.join(" ");
+  const [directoryCount, setDirectoryCount] = useState<number>();
+
   const [filters, setFilters] = useState(initial);
   const [feed, setFeed] = useState<Feed>();
   const [error, setError] = useState("");
@@ -85,6 +99,57 @@ export default function Jobs() {
   const [newest, setNewest] = useState(false);
   const [busy, setBusy] = useState(true);
   const force = useRef(false);
+  const role = filters.role
+    .replace(/\beditors\b/gi, "editor")
+    .replace(/\bjobs?\b/gi, "")
+    .trim();
+  const linkedIn = new URLSearchParams({
+    keywords: [filters.role, filters.keyword].filter(Boolean).join(" "),
+    location: filters.location || "India",
+  });
+  if (filters.mode || remote)
+    linkedIn.set(
+      "f_WT",
+      remote || filters.mode === "Remote"
+        ? "2"
+        : filters.mode === "Hybrid"
+          ? "3"
+          : "1",
+    );
+  if (filters.level === "Fresher") linkedIn.set("f_E", "1,2");
+  useEffect(() => {
+    if (remote || !role) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        const response = await fetch(
+          process.env.NEXT_PUBLIC_API_URL + "/api/job-match/search",
+          {
+            method: "POST",
+            signal: controller.signal,
+            headers: {
+              Authorization: "Bearer " + token,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              role,
+              remote: true,
+              location: filters.location,
+            }),
+          },
+        );
+        if (response.ok && !controller.signal.aborted)
+          setDirectoryCount((await response.json()).total);
+      } catch {
+        /* The remote directory is optional. */
+      }
+    }, 600);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [role, remote, filters.location]);
   const [applications, setApplications] = useState<Record<string, Application>>(
     {},
   );
@@ -159,8 +224,9 @@ export default function Jobs() {
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
-              resumeText: resume,
+              resumeText: ranking,
               ...filters,
+              role,
               page,
               remote,
               newest,
@@ -190,11 +256,12 @@ export default function Jobs() {
       window.clearTimeout(id);
       controller.abort();
     };
-  }, [resume, version, filters, page, remote, newest]);
+  }, [ranking, role, version, filters, page, remote, newest]);
 
   const results = feed?.jobs ?? [];
   const job = results.find((j) => j.apply === selected) ?? results[0];
   function change(key: keyof typeof filters, value: string) {
+    if (key === "role" || key === "location") setDirectoryCount(undefined);
     setFilters({ ...filters, [key]: value });
     select("");
     setPage(1);
@@ -204,7 +271,7 @@ export default function Jobs() {
     <main className="studio-content px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
       <header className="banner">
         <p>
-          <FiBriefcase /> Job Search
+          <FiBriefcase /> Find jobs
         </p>
         <h1>Find your next role</h1>
         <span>
@@ -223,14 +290,24 @@ export default function Jobs() {
       </header>
       <div className="panel my-5 p-5">
         <div className="mb-4 flex flex-wrap gap-2">
-          {["All sources", "Remote jobs on Himalayas"].map((label, i) => (
+          {[
+            "Job boards",
+            "Remote directory" +
+              (!remote && role && directoryCount !== undefined
+                ? " · " + directoryCount.toLocaleString()
+                : ""),
+          ].map((label, i) => (
             <button
               className="filter-chip"
               key={label}
               aria-pressed={remote === Boolean(i)}
               onClick={() => {
                 setRemote(Boolean(i));
-                setFilters({ ...initial, role: filters.role });
+                setFilters({
+                  ...initial,
+                  role: filters.role,
+                  location: filters.location,
+                });
                 select("");
                 setPage(1);
               }}
@@ -238,12 +315,20 @@ export default function Jobs() {
               {label}
             </button>
           ))}
+          <a
+            className="filter-chip inline-flex items-center gap-2 sm:ml-auto"
+            href={"https://www.linkedin.com/jobs/search/?" + linkedIn}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Search LinkedIn <FiArrowUpRight />
+          </a>
         </div>
         <form
           className={
             remote
               ? "grid gap-3 sm:grid-cols-2"
-              : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+              : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
           }
           onSubmit={(e) => e.preventDefault()}
         >
@@ -261,7 +346,7 @@ export default function Jobs() {
                 <input
                   placeholder={
                     {
-                      role: "Software engineer",
+                      role: "Editor, software engineer…",
                       location: remote ? "India" : "City or country",
                       keyword: "Python",
                     }[key]
@@ -273,25 +358,83 @@ export default function Jobs() {
               </label>
             ))}
           {!remote &&
-            (["mode", "type", "company"] as const).map((key) => (
-              <label key={key}>
-                {
-                  { mode: "Workplace", type: "Job type", company: "Employer" }[
-                    key
-                  ]
-                }
-                <select
-                  value={filters[key]}
-                  onChange={(e) => change(key, e.target.value)}
-                >
-                  <option value="">All</option>
-                  {(feed?.filters?.[key] ?? []).map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
-              </label>
-            ))}
+            (["level", "category", "mode", "type", "company"] as const).map(
+              (key) => (
+                <label key={key}>
+                  {
+                    {
+                      level: "Experience",
+                      category: "Field",
+                      mode: "Workplace",
+                      type: "Job type",
+                      company: "Employer",
+                    }[key]
+                  }
+                  <select
+                    value={filters[key]}
+                    onChange={(e) => change(key, e.target.value)}
+                  >
+                    <option value="">All</option>
+                    {(key === "level"
+                      ? ["Fresher", "Internship", "Senior"]
+                      : key === "category"
+                        ? ["Technical", "Non-technical"]
+                        : key === "mode"
+                          ? ["Remote", "Hybrid", "On-site"]
+                          : (feed?.filters?.[key] ?? [])
+                    ).map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+              ),
+            )}
         </form>
+        {!remote && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {profile.targetRole && (
+              <button
+                className="filter-chip"
+                aria-pressed={filters.role === profile.targetRole}
+                onClick={() =>
+                  change(
+                    "role",
+                    filters.role === profile.targetRole
+                      ? ""
+                      : profile.targetRole,
+                  )
+                }
+              >
+                {profile.targetRole}
+              </button>
+            )}
+            {(
+              [
+                ["location", "India"],
+                ["level", "Fresher"],
+                ["level", "Internship"],
+                ["mode", "Remote"],
+                ["mode", "Hybrid"],
+                ["category", "Technical"],
+                ["category", "Non-technical"],
+              ] as const
+            ).map(([k, v]) => (
+              <button
+                key={v}
+                className="filter-chip"
+                aria-pressed={filters[k] === v}
+                onClick={() => change(k, filters[k] === v ? "" : v)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="mt-3 text-xs text-ink-soft">
+          {remote
+            ? "The full Himalayas directory searches by role and country."
+            : "Field and experience are estimated from listings. Try the remote directory for a wider keyword search."}
+        </p>
         <div className="mt-5 flex flex-wrap items-center gap-4 text-sm font-semibold">
           <button className="action" onClick={() => showUpload(!upload)}>
             <FiFileText />
@@ -314,6 +457,7 @@ export default function Jobs() {
           <button
             onClick={() => {
               setFilters(initial);
+              setDirectoryCount(undefined);
               select("");
               setPage(1);
             }}
@@ -341,11 +485,11 @@ export default function Jobs() {
             />
           </div>
         )}
-        {resume && (
+        {ranking && (
           <p className="mt-4 text-sm text-slate-600">
-            Recognized skills count for 70% and keywords for 30%. If only one is
-            available it counts for 100%. This measures text overlap, not hiring
-            odds.
+            Matching against {resume ? "your resume" : "your profile skills"}.
+            Named skills count for 80% and role terms for 20%. A single
+            available category counts for 100%.
           </p>
         )}
       </div>
@@ -400,7 +544,7 @@ export default function Jobs() {
             }}
           >
             <option value="false">
-              {resume ? "Best matches" : "Employer mix"}
+              {ranking ? "Best matches" : "Employer mix"}
             </option>
             <option value="true">Newest first</option>
           </select>
@@ -460,6 +604,22 @@ export default function Jobs() {
           <p className="mt-2 text-sm text-ink-soft">
             Try a broader role or location, or reset the filters.
           </p>
+          {!remote && role && (
+            <button
+              className="action mt-5"
+              onClick={() => {
+                setRemote(true);
+                setFilters({ ...initial, role, location: filters.location });
+                setPage(1);
+                select("");
+              }}
+            >
+              Search remote jobs{" "}
+              {directoryCount
+                ? "(" + directoryCount.toLocaleString() + ")"
+                : ""}
+            </button>
+          )}
         </div>
       )}
       {job && (
@@ -496,7 +656,7 @@ export default function Jobs() {
                 </strong>
                 {applications[j.apply]?.appliedAt && (
                   <span className="block text-xs font-bold text-emerald-700">
-                    Applied
+                    Apply clicked
                   </span>
                 )}
                 <JobFacts job={j} compact />
@@ -549,9 +709,22 @@ export default function Jobs() {
             >
               Apply at {job.company} <FiArrowUpRight />
             </a>
+            <button
+              className="filter-chip sm:ml-3"
+              onClick={() => {
+                setDescription(job.description.slice(0, 40000));
+                router.push("/job-match");
+              }}
+            >
+              Compare resume
+            </button>
+            <p className="mb-4 text-xs text-ink-soft">
+              {new URL(job.apply).hostname} · Apply opens the listing and adds
+              it to Activity. Complete the application on the external site.
+            </p>
             {trackingErrors.has(job.apply) ? (
               <p className="mb-4 text-sm text-red-700" role="alert">
-                Couldn’t save this opening to History.{" "}
+                Couldn’t save this opening to Activity.{" "}
                 <button className="underline" onClick={() => void track(job)}>
                   Retry
                 </button>
@@ -565,19 +738,21 @@ export default function Jobs() {
                     onChange={remember}
                   />
                   <Link className="text-sm underline" href="/history">
-                    View in History
+                    View in Activity
                   </Link>
                 </div>
               )
             )}
             {job.score !== null && (
               <div className="mb-6 rounded-xl bg-indigo-50 p-4 text-sm leading-6">
-                <b>{job.score}% resume match</b>
+                <b>
+                  {job.score}% {resume ? "resume" : "profile"} match
+                </b>
                 <p>
                   Matched terms · {job.matched.join(", ") || "None detected"}
                 </p>
                 {!!job.missing.length && (
-                  <p>Skills missing from resume · {job.missing.join(", ")}</p>
+                  <p>Skills to review · {job.missing.join(", ")}</p>
                 )}
               </div>
             )}

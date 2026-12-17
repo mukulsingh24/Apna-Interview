@@ -8,7 +8,7 @@ import {
   FiArrowUpRight,
   FiBriefcase,
   FiFileText,
-  FiTarget,
+  FiVolume2,
   FiMic,
   FiRefreshCw,
 } from "react-icons/fi";
@@ -34,25 +34,19 @@ const examples = [
 ];
 const features = [
   {
-    title: "Resume Check",
+    title: "Resume & fit",
     icon: FiFileText,
-    copy: "Upload a PDF to see your ATS score and find sections that need more detail.",
-    href: "/resume-analysis",
+    copy: "Review your PDF and see how edits affect your score against a job description.",
+    href: "/job-match",
   },
   {
-    title: "Job Search",
+    title: "Find jobs",
     icon: FiBriefcase,
     copy: "Filter employer listings by role and location. See which openings fit your resume.",
     href: "/jobs",
   },
   {
-    title: "Job Match",
-    icon: FiTarget,
-    copy: "Paste a job description to find required skills missing from your resume.",
-    href: "/job-match",
-  },
-  {
-    title: "Interview Prep",
+    title: "Practice",
     icon: FiMic,
     copy: "Practice aloud with follow-up questions based on your answers, then review your score.",
     href: "/interview",
@@ -67,7 +61,7 @@ export default function Home() {
         <Brand />
         <nav className="hidden gap-8 text-sm font-semibold md:flex">
           <a href="#tools">Career tools</a>
-          <a href="#preview">Sample questions</a>
+          <a href="#preview">Try a question</a>
           <a href="#faq">FAQ</a>
         </nav>
         <div className="flex items-center gap-4 text-sm font-bold">
@@ -81,14 +75,14 @@ export default function Home() {
         <section className="intro">
           <div>
             <p className="kicker">
-              <span /> AI interview coaching
+              <span /> Voice interview practice
             </p>
             <h1>
-              Walk into your
+              Get ready for
               <br />
-              next interview
+              your next
               <br />
-              <em>ready.</em>
+              <em>interview.</em>
             </h1>
             <p className="max-w-md text-lg leading-8 text-slate-600">
               Find jobs that fit your resume, practice with a voice interviewer
@@ -96,7 +90,7 @@ export default function Home() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6">
               <Link className="action" href="/register">
-                Start preparing <FiArrowRight />
+                Start practising <FiArrowRight />
               </Link>
               <a
                 className="inline-flex items-center gap-2 text-sm font-bold"
@@ -106,45 +100,56 @@ export default function Home() {
               </a>
             </div>
           </div>
-          <div className="sample" id="preview">
-            <div className="flex items-center justify-between text-sm">
-              <b className="flex items-center gap-2">
-                <FiMic /> Orbit{" "}
-                <span className="font-normal text-indigo-200">
-                  AI interviewer
-                </span>
-              </b>
-              <span>Preview</span>
-            </div>
+          <div className="showcase" id="preview">
             <VoiceArt />
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {examples.map(([label], i) => (
+            <div className="sample">
+              <div className="mb-4 flex items-center justify-between gap-4 text-xs font-bold">
+                <span className="flex items-center gap-2 text-primary-dark">
+                  <FiMic /> Try a question
+                </span>
                 <button
-                  key={label}
-                  aria-pressed={i === role}
+                  className="inline-flex items-center gap-2"
                   onClick={() => {
-                    setRole(i);
-                    setQuestion(1);
+                    window.speechSynthesis?.cancel();
+                    if (window.speechSynthesis)
+                      window.speechSynthesis.speak(
+                        new SpeechSynthesisUtterance(examples[role][question]),
+                      );
                   }}
                 >
-                  {label}
+                  <FiVolume2 />
+                  Listen
                 </button>
-              ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {examples.map(([label], i) => (
+                  <button
+                    key={label}
+                    aria-pressed={i === role}
+                    onClick={() => {
+                      setRole(i);
+                      setQuestion(1);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="prompt" key={role + "-" + question}>
+                {examples[role][question]}
+              </p>
+              <button
+                className="flex items-center gap-2 text-sm font-bold text-primary-dark"
+                onClick={() => setQuestion(3 - question)}
+              >
+                <FiRefreshCw /> Another question
+              </button>
             </div>
-            <p className="prompt" key={role + "-" + question}>
-              {examples[role][question]}
-            </p>
-            <button
-              className="mx-auto flex items-center gap-2 text-sm font-bold text-lime-200"
-              onClick={() => setQuestion(3 - question)}
-            >
-              <FiRefreshCw /> Another question
-            </button>
           </div>
         </section>
         <section id="tools" className="py-14">
           <h2>What would you like to do?</h2>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {features.map(({ title, copy, icon: Icon, href }) => (
               <Link key={title} className="panel group p-6" href={href}>
                 <div className="flex items-center justify-between">
@@ -173,7 +178,7 @@ export default function Home() {
               ],
               [
                 "Where do I apply?",
-                "Choose Apply on a listing to open the employer’s job board. After submitting, select Mark as applied in your history.",
+                "Choose Apply on a listing to open the employer’s job board. We automatically track the click in Activity. Only the employer can confirm your submission.",
               ],
             ].map(([q, a]) => (
               <details key={q}>

@@ -1,43 +1,39 @@
 "use client";
-
-import { FiTarget } from "react-icons/fi";
-import { useContext } from "react";
+import { FiFileText } from "react-icons/fi";
+import Link from "next/link";
+import { useWorkspace } from "@/components/dashboard/ResumeContext";
 import ResumeUpload from "@/components/dashboard/ResumeUpload";
 import JobMatch from "@/components/dashboard/JobMatch";
-import { ResumeContext } from "@/components/dashboard/ResumeContext";
-
-export default function JobMatchPage() {
-  const { resume, setResume } = useContext(ResumeContext);
+export default function Resume() {
+  const { resume, report, setResume } = useWorkspace();
   return (
-    <main className="px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
-      <div className="studio-content">
-        <header className="banner mb-6">
-          <p>
-            <FiTarget /> Job Match
-          </p>
-          <h1>Compare your resume to a job</h1>
-          <span>
-            Upload your resume and paste a job description to see matching
-            skills and gaps.
-          </span>
-        </header>
-
-        {resume ? (
-          <>
-            <div className="panel flex flex-wrap items-center justify-between gap-3 p-5">
-              <p className="font-semibold">
-                Using your latest resume from this session
-              </p>
-              <button className="action" onClick={() => setResume("")}>
-                Change resume
-              </button>
-            </div>
-            <JobMatch resumeText={resume} />
-          </>
-        ) : (
-          <ResumeUpload />
-        )}
-      </div>
+    <main className="studio-content px-5 py-9">
+      <header className="banner mb-6">
+        <p>
+          <FiFileText /> Resume &amp; fit
+        </p>
+        <h1>Strengthen your resume</h1>
+        <span>
+          Check the evidence on your PDF, test edits and compare it with a job
+          description.
+        </span>
+      </header>
+      {!resume ? (
+        <ResumeUpload />
+      ) : (
+        <>
+          <div className="mb-5 flex flex-wrap items-center gap-4 text-sm">
+            <strong>{report?.fileName || "Current resume"}</strong>
+            <button className="filter-chip" onClick={() => setResume("")}>
+              Replace PDF
+            </button>
+            <Link className="ml-auto font-bold text-primary-dark" href="/jobs">
+              Find jobs →
+            </Link>
+          </div>
+          <JobMatch key={report?.id} resumeText={resume} />
+        </>
+      )}
     </main>
   );
 }

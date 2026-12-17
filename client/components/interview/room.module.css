@@ -3,7 +3,7 @@
   inset: 0;
   z-index: 90;
   overflow: auto;
-  background: #17181c;
+  background: #0a152d;
   color: #fafafa;
   display: flex;
   flex-direction: column;
@@ -27,7 +27,7 @@
 }
 .host {
   padding: 24px;
-  background: radial-gradient(ellipse at 50% 44%, #2b2942, transparent 68%);
+  background: radial-gradient(ellipse at 50% 44%, #173c86, transparent 68%);
 }
 .video {
   background: #292a2e;
@@ -47,9 +47,9 @@
   border-radius: 50%;
   background: radial-gradient(
     circle at 28% 18%,
-    #b8acf9,
-    #7865f9 45%,
-    #362c88 85%
+    #a8edff,
+    #2854ed 45%,
+    #17327b 85%
   );
   box-shadow: 0 0 80px #7660ef40;
 }
@@ -79,8 +79,8 @@
   }
 }
 .controls {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  justify-content: center;
   align-items: center;
   padding: 16px 4% max(16px, env(safe-area-inset-bottom));
   gap: 6px;
@@ -113,16 +113,6 @@
 }
 .controls .end:hover {
   background: #b9251b;
-}
-.controls .next {
-  justify-self: end;
-  background: #c8c3ff;
-  color: #222044;
-  padding: 0 18px;
-  font-weight: 600;
-}
-.controls .next:hover {
-  background: white;
 }
 .controls button:disabled {
   opacity: 0.4;
@@ -174,6 +164,6 @@
   .controls {
     position: sticky;
     bottom: 0;
-    background: #17181c;
+    background: #0a152d;
   }
 }

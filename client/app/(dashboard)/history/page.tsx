@@ -17,22 +17,18 @@ import {
   FiClock,
   FiArrowUpRight,
 } from "react-icons/fi";
+import Review, {
+  type InterviewResult,
+  type ResponsePair,
+} from "@/components/interview/Review";
+import type { Analysis } from "@/types/analysis";
+import type { JobMatchAnalysis } from "@/types/jobMatchAnalysis";
+import Report from "@/components/dashboard/Report";
 import Link from "next/link";
 
-type ResumeActivity = {
-  id: string;
-  fileName: string;
-  atsScore: number;
-  createdAt: string;
-};
-
-type JobMatchActivity = {
-  id: string;
-  atsScore: number;
-  createdAt: string;
-};
-
 type InterviewActivity = {
+  feedback: InterviewResult;
+  answers: ResponsePair[];
   id: string;
   targetRole?: string;
   overallScore?: number | null;
@@ -42,6 +38,8 @@ type InterviewActivity = {
 type Activity = {
   id: string;
   type: "resume" | "job" | "interview" | "application";
+  review?: InterviewActivity;
+  report?: Analysis | JobMatchAnalysis;
   application?: Application;
   title: string;
   subtitle: string;
@@ -50,8 +48,8 @@ type Activity = {
 };
 
 const emptyActions = {
-  all: ["/resume-analysis", "Check your resume"],
-  resume: ["/resume-analysis", "Check your resume"],
+  all: ["/job-match", "Check your resume"],
+  resume: ["/job-match", "Check your resume"],
   job: ["/job-match", "Compare a job"],
   application: ["/jobs", "Find jobs"],
   interview: ["/interview", "Practice an interview"],
@@ -137,10 +135,11 @@ export default function HistoryPage() {
         const interviewData = await interviewResponse.json();
 
         const resumeActivities: Activity[] = (resumeData.history || []).map(
-          (item: ResumeActivity) => ({
+          (item: Analysis) => ({
+            report: item,
             id: `resume-${item.id}`,
             type: "resume",
-            title: "Resume Analyzed",
+            title: "Resume reviewed",
             subtitle: item.fileName || "Resume",
             score: item.atsScore,
             createdAt: item.createdAt,
@@ -148,11 +147,12 @@ export default function HistoryPage() {
         );
 
         const jobActivities: Activity[] = (jobMatchData.history || []).map(
-          (item: JobMatchActivity) => ({
+          (item: JobMatchAnalysis) => ({
+            report: item,
             id: `job-${item.id}`,
             type: "job",
-            title: "Job Match Analyzed",
-            subtitle: "Resume compared with job description",
+            title: "Job fit reviewed",
+            subtitle: "Job description comparison",
             score: item.atsScore,
             createdAt: item.createdAt,
           }),
@@ -161,9 +161,10 @@ export default function HistoryPage() {
         const interviewActivities: Activity[] = (
           interviewData.history || []
         ).map((item: InterviewActivity) => ({
+          review: item,
           id: `interview-${item.id}`,
           type: "interview",
-          title: "Interview Prep",
+          title: "Practice",
           subtitle: item.targetRole
             ? `${item.targetRole} interview`
             : "Interview preparation session",
@@ -206,7 +207,7 @@ export default function HistoryPage() {
       <div className="studio-content">
         <header className="banner mb-6">
           <p>
-            <FiClock /> History
+            <FiClock /> Activity
           </p>
           <h1>Your activity</h1>
           <span>
@@ -225,10 +226,10 @@ export default function HistoryPage() {
                 {
                   [
                     "All activity",
-                    "Resume Check",
-                    "Job Match",
+                    "Resumes",
+                    "Job fit",
                     "Applications",
-                    "Interview Prep",
+                    "Practice",
                   ][i]
                 }
               </button>
@@ -248,88 +249,107 @@ export default function HistoryPage() {
               {visible.map((activity) => {
                 const Icon = icons[activity.type];
                 return (
-                  <div
-                    key={activity.id}
-                    className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
-                  >
-                    <div className="flex min-w-0 items-center gap-4">
-                      <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg ${
-                          activity.type === "resume"
-                            ? "bg-indigo-50"
-                            : activity.type === "job"
-                              ? "bg-emerald-50"
-                              : "bg-violet-50"
-                        }`}
-                      >
-                        <Icon className="text-primary-dark" aria-hidden />
-                      </div>
-
-                      <div>
-                        <p className="font-medium text-slate-900">
-                          {activity.application ? (
-                            <a
-                              href={activity.application.apply}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="underline underline-offset-2"
-                            >
-                              {activity.title}{" "}
-                              <FiArrowUpRight className="inline" />
-                            </a>
-                          ) : (
-                            activity.title
-                          )}
-                        </p>
-
-                        <p className="mt-1 text-sm text-slate-500">
-                          {activity.subtitle}
-                        </p>
-                        {activity.application && (
-                          <ApplicationStatus
-                            item={activity.application}
-                            onChange={(updated) =>
-                              setActivities((prev) =>
-                                prev
-                                  .map((a) =>
-                                    a.id === activity.id
-                                      ? applicationActivity(updated)
-                                      : a,
-                                  )
-                                  .sort(recentFirst),
-                              )
-                            }
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="ml-15 flex shrink-0 items-center gap-4 sm:ml-0 sm:flex-col sm:items-end sm:gap-1">
-                      {activity.score !== undefined && (
-                        <span
-                          className={`inline-flex rounded-full px-3 py-1 text-sm font-medium ${
+                  <div key={activity.id}>
+                    <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                      <div className="flex min-w-0 items-center gap-4">
+                        <div
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg ${
                             activity.type === "resume"
-                              ? "bg-indigo-50 text-indigo-700"
+                              ? "bg-indigo-50"
                               : activity.type === "job"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-violet-50 text-violet-700"
+                                ? "bg-emerald-50"
+                                : "bg-violet-50"
                           }`}
                         >
-                          Score {activity.score}/100
-                        </span>
-                      )}
+                          <Icon className="text-primary-dark" aria-hidden />
+                        </div>
 
-                      <p className="text-xs text-ink-soft">
-                        {new Date(activity.createdAt).toLocaleString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                          ...(activity.application
-                            ? ({ hour: "numeric", minute: "2-digit" } as const)
-                            : {}),
-                        })}
-                      </p>
+                        <div>
+                          <p className="font-medium text-slate-900">
+                            {activity.application ? (
+                              <a
+                                href={activity.application.apply}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline underline-offset-2"
+                              >
+                                {activity.title}{" "}
+                                <FiArrowUpRight className="inline" />
+                              </a>
+                            ) : (
+                              activity.title
+                            )}
+                          </p>
+
+                          <p className="mt-1 text-sm text-slate-500">
+                            {activity.subtitle}
+                          </p>
+                          {activity.application && (
+                            <ApplicationStatus
+                              item={activity.application}
+                              onChange={(updated) =>
+                                setActivities((prev) =>
+                                  prev
+                                    .map((a) =>
+                                      a.id === activity.id
+                                        ? applicationActivity(updated)
+                                        : a,
+                                    )
+                                    .sort(recentFirst),
+                                )
+                              }
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="ml-15 flex shrink-0 items-center gap-4 sm:ml-0 sm:flex-col sm:items-end sm:gap-1">
+                        {activity.score !== undefined && (
+                          <span
+                            className={`inline-flex rounded-full px-3 py-1 text-sm font-medium ${
+                              activity.type === "resume"
+                                ? "bg-indigo-50 text-indigo-700"
+                                : activity.type === "job"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-violet-50 text-violet-700"
+                            }`}
+                          >
+                            Score {activity.score}/100
+                          </span>
+                        )}
+
+                        <p className="text-xs text-ink-soft">
+                          {new Date(activity.createdAt).toLocaleString(
+                            "en-IN",
+                            {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                              ...(activity.application
+                                ? ({
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                  } as const)
+                                : {}),
+                            },
+                          )}
+                        </p>
+                      </div>
                     </div>
+                    {(activity.report || activity.review?.feedback) && (
+                      <details className="px-5 pb-5">
+                        <summary className="mb-3 rounded-xl bg-primary-soft px-4 py-3 text-sm font-bold text-primary-dark">
+                          View feedback
+                        </summary>
+                        {activity.report && <Report data={activity.report} />}
+                        {activity.review?.feedback && (
+                          <Review
+                            result={activity.review.feedback}
+                            answers={activity.review.answers || []}
+                          />
+                        )}
+                      </details>
+                    )}
                   </div>
                 );
               })}

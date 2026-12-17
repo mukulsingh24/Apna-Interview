@@ -26,7 +26,8 @@ export default function ResumeUpload({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const chooseFile = (candidate?: File) => {
-    if (!candidate) return;
+    if (!candidate || loading) return;
+    setFile(null);
     if (
       candidate.type !== "application/pdf" &&
       !candidate.name.toLowerCase().endsWith(".pdf")
@@ -34,9 +35,9 @@ export default function ResumeUpload({
       setError("Choose a PDF resume so the text can be analysed reliably.");
       return;
     }
-    if (candidate.size > 5 * 1024 * 1024) {
+    if (candidate.size > 4 * 1024 * 1024) {
       setError(
-        "This file is over the 5 MB limit. Export a smaller PDF and try again.",
+        "This file is over the 4 MB limit. Export a smaller PDF and try again.",
       );
       return;
     }
@@ -84,7 +85,7 @@ export default function ResumeUpload({
         );
       if (text.length > 100000)
         throw new Error("Choose a shorter resume to enable matching.");
-      setResume(text);
+      setResume(text, data.analysis);
       onAnalysisComplete?.(data.analysis);
     } catch (requestError) {
       setError(
@@ -103,14 +104,14 @@ export default function ResumeUpload({
         <div className="p-5 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full bg-[#ebe8ff] px-3 py-1.5 text-xs font-bold uppercase tracking-[0.13em] text-[#5140bd]">
-                <FiShield size={13} /> Local ATS engine
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#e7efff] px-3 py-1.5 text-xs font-bold uppercase tracking-[0.13em] text-[#214acf]">
+                <FiShield size={13} /> PDF review
               </span>
               <h2 className="font-display mt-4 text-2xl font-bold tracking-tight text-[#191932]">
                 Upload your resume
               </h2>
               <p className="mt-2 max-w-xl text-sm leading-6 text-[#65647b]">
-                Choose a text-based PDF up to 5 MB. We check its structure,
+                Choose a text-based PDF up to 4 MB. We check its structure,
                 skills and achievements on our server.
               </p>
             </div>
@@ -142,7 +143,7 @@ export default function ResumeUpload({
                 ? "border-[#6754de] bg-[#e6faf3]"
                 : file
                   ? "border-[#86cdb9] bg-[#f3fcf8]"
-                  : "border-[#cdc9ec] bg-[#fafaff] hover:border-primary hover:bg-primary-soft"
+                  : "border-[#afc4ed] bg-[#fafaff] hover:border-primary hover:bg-primary-soft"
             }`}
           >
             <input
@@ -150,10 +151,14 @@ export default function ResumeUpload({
               type="file"
               accept=".pdf,application/pdf"
               className="hidden"
-              onChange={(event) => chooseFile(event.target.files?.[0])}
+              onClick={(event) => event.stopPropagation()}
+              onChange={(event) => {
+                chooseFile(event.target.files?.[0]);
+                event.target.value = "";
+              }}
             />
             <span
-              className={`flex h-13 w-13 items-center justify-center rounded-2xl ${file ? "bg-[#c8f3e6] text-[#5140bd]" : "bg-primary-soft text-primary-dark"}`}
+              className={`flex h-13 w-13 items-center justify-center rounded-2xl ${file ? "bg-[#c8f3e6] text-[#214acf]" : "bg-primary-soft text-primary-dark"}`}
             >
               {file ? <FiFileText size={24} /> : <FiUploadCloud size={25} />}
             </span>
@@ -166,7 +171,7 @@ export default function ResumeUpload({
                 : "or browse from your computer"}
             </p>
             <p className="mt-4 text-xs font-medium text-ink-soft">
-              Text-based PDF · 5 MB maximum · Your file is not stored
+              Text-based PDF · 4 MB maximum · Your file is not stored
             </p>
           </div>
 
@@ -198,8 +203,8 @@ export default function ResumeUpload({
           </button>
         </div>
 
-        <aside className="border-t border-[#e2e2f0] bg-[#191932] p-7 text-white lg:border-l lg:border-t-0">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#c8ff77]">
+        <aside className="border-t border-[#e2e2f0] bg-[#152952] p-7 text-white lg:border-l lg:border-t-0">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#b5ebff]">
             How it works
           </p>
           <ol className="mt-6 space-y-6">
@@ -209,7 +214,7 @@ export default function ResumeUpload({
               "Measure evidence & keywords",
             ].map((item, index) => (
               <li key={item} className="flex gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/10 font-mono-num text-xs font-bold text-[#c8ff77]">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/10 font-mono-num text-xs font-bold text-[#b5ebff]">
                   0{index + 1}
                 </span>
                 <span className="pt-1 text-sm leading-5 text-white/80">

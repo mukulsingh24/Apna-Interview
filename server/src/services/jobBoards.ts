@@ -1,6 +1,11 @@
 import { decodeHTML } from "entities";
 
 const ashby = {
+  zapier: "Zapier",
+  lovable: "Lovable",
+  granola: "Granola",
+  runpod: "Runpod",
+  synthesia: "Synthesia",
   sarvam: "Sarvam",
   notion: "Notion",
   linear: "Linear",
@@ -15,6 +20,10 @@ const ashby = {
   openai: "OpenAI",
 };
 const greenhouse = {
+  slice: "slice",
+  groww: "Groww",
+  canonical: "Canonical",
+  coursera: "Coursera",
   gitlab: "GitLab",
   grafanalabs: "Grafana Labs",
   reddit: "Reddit",
@@ -27,8 +36,9 @@ const greenhouse = {
   coinbase: "Coinbase",
   databricks: "Databricks",
 };
-const lever = { cred: "CRED", paytm: "Paytm", matchgroup: "Match Group" };
+const lever = { cred: "CRED", paytm: "Paytm", coupa: "Coupa" };
 const customBoards: Record<string, [string, string]> = {
+  slice: ["slice.careers", "/careers-listing"],
   stripe: ["stripe.com", "/jobs/search"],
   airbnb: ["careers.airbnb.com", "/positions/"],
   mongodb: ["www.mongodb.com", "/careers/job/"],
@@ -92,7 +102,11 @@ export function validListing(
     if (custom && hostname === custom[0] && pathname.startsWith(custom[1]))
       return /^\d+$/.test(searchParams.get("gh_jid") ?? "");
     return (
-      ["job-boards.greenhouse.io", "boards.greenhouse.io"].includes(hostname) &&
+      [
+        "job-boards.greenhouse.io",
+        "job-boards.eu.greenhouse.io",
+        "boards.greenhouse.io",
+      ].includes(hostname) &&
       new RegExp("^/" + slug + "/jobs/\\d+$", "i").test(pathname)
     );
   }
@@ -135,7 +149,7 @@ function jobType(value = "") {
 }
 
 async function read<T>(url: string): Promise<T> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(14_000) });
+  const response = await fetch(url, { signal: AbortSignal.timeout(9_000) });
   if (!response.ok) throw new Error("Job board unavailable");
   return response.json();
 }
@@ -288,22 +302,20 @@ export async function remoteJobs(q = "", country = "", page = 1) {
   }>("https://himalayas.app/jobs/api/search?" + params);
   const jobs = data.jobs
     .filter((p) => p.expiryDate * 1000 > Date.now() && p.description)
-    .map(
-      (p): Listing => ({
-        source: "Himalayas",
-        title: p.title,
-        company: p.companyName,
-        location: p.locationRestrictions?.length
-          ? places(p.locationRestrictions)
-          : "Worldwide",
-        mode: "Remote",
-        type: jobType(p.employmentType),
-        date: new Date(p.pubDate * 1000).toISOString(),
-        expires: p.expiryDate * 1000,
-        description: plain(p.description),
-        apply: p.applicationLink,
-      }),
-    );
+    .map((p): Listing => ({
+      source: "Himalayas",
+      title: p.title,
+      company: p.companyName,
+      location: p.locationRestrictions?.length
+        ? places(p.locationRestrictions)
+        : "Worldwide",
+      mode: "Remote",
+      type: jobType(p.employmentType),
+      date: new Date(p.pubDate * 1000).toISOString(),
+      expires: p.expiryDate * 1000,
+      description: plain(p.description),
+      apply: p.applicationLink,
+    }));
   return {
     jobs: jobs.filter(validListing),
     total: data.totalCount,

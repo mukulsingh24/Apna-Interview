@@ -45,8 +45,8 @@ router.post(
     try {
       const application = await prisma.jobApplication.upsert({
         where: { firebaseUid_apply: { firebaseUid, apply } },
-        create: { ...job, firebaseUid },
-        update: { openedAt: new Date() },
+        create: { ...job, firebaseUid, appliedAt: new Date() },
+        update: { openedAt: new Date(), appliedAt: new Date() },
         omit: { firebaseUid: true },
       });
       res.json({ application });
@@ -93,7 +93,16 @@ router.post("/search", verifyFirebaseToken, async (req, res) => {
       !Number.isInteger(page) ||
       page < 1 ||
       page > 10000 ||
-      ["role", "location", "keyword", "mode", "type", "company"].some(
+      [
+        "role",
+        "location",
+        "keyword",
+        "mode",
+        "type",
+        "company",
+        "category",
+        "level",
+      ].some(
         (key) =>
           filters[key] !== undefined &&
           (typeof filters[key] !== "string" || filters[key].length > 200),

@@ -6,25 +6,6 @@
  * configured or available.
  */
 
-export interface LocalResumeAnalysis {
-  atsScore: number;
-  summary: string;
-  strengths: string[];
-  weaknesses: string[];
-  missingSections: string[];
-  suggestions: string[];
-}
-
-export interface LocalJobMatchAnalysis {
-  atsScore: number;
-  matchedSkills: string[];
-  missingSkills: string[];
-  matchedKeywords: string[];
-  missingKeywords: string[];
-  strengths: string[];
-  suggestions: string[];
-}
-
 type Skill = {
   name: string;
   aliases: string[];
@@ -56,9 +37,21 @@ const SKILLS: Skill[] = [
   { name: "GCP", aliases: ["gcp", "google cloud platform"] },
   { name: "Azure", aliases: ["azure", "microsoft azure"] },
   { name: "Git", aliases: ["git", "github", "gitlab"] },
-  { name: "REST APIs", aliases: ["rest api", "rest apis", "restful", "restful api", "restful apis"] },
+  {
+    name: "REST APIs",
+    aliases: [
+      "rest api",
+      "rest apis",
+      "restful",
+      "restful api",
+      "restful apis",
+    ],
+  },
   { name: "GraphQL", aliases: ["graphql"] },
-  { name: "CI/CD", aliases: ["ci/cd", "continuous integration", "continuous deployment"] },
+  {
+    name: "CI/CD",
+    aliases: ["ci/cd", "continuous integration", "continuous deployment"],
+  },
   { name: "Linux", aliases: ["linux", "unix"] },
   { name: "Figma", aliases: ["figma"] },
   { name: "TensorFlow", aliases: ["tensorflow"] },
@@ -72,46 +65,215 @@ const SKILLS: Skill[] = [
   { name: "Tableau", aliases: ["tableau"] },
   { name: "Selenium", aliases: ["selenium"] },
   { name: "Jest", aliases: ["jest"] },
+  ...[
+    "Excel",
+    "Salesforce",
+    "SEO",
+    "Copywriting",
+    "Proofreading",
+    "Video editing",
+    "Motion graphics",
+    "Color grading",
+    "After Effects",
+    "Photoshop",
+    "Illustrator",
+    "InDesign",
+    "Canva",
+    "Final Cut Pro",
+    "DaVinci Resolve",
+    "Blender",
+    "WordPress",
+    "Content writing",
+    "Social media",
+    "Digital marketing",
+    "Storytelling",
+    "Google Analytics",
+    "HubSpot",
+    "Recruiting",
+    "AutoCAD",
+    "MATLAB",
+    "SolidWorks",
+    "Spring Boot",
+    "Django",
+    "Flask",
+    "FastAPI",
+    "Rust",
+    "Kotlin",
+    "Swift",
+    "Flutter",
+    "React Native",
+    "Jira",
+    "Analytics",
+    "Data structures",
+    "Algorithms",
+    "Testing",
+    "Accounting",
+    "Tally",
+    "Logistics",
+    "Customer support",
+    "Project management",
+    "Product management",
+    "User research",
+  ].map((name) => ({ name, aliases: [name.toLowerCase()] })),
+  { name: "Premiere Pro", aliases: ["premiere pro", "adobe premiere"] },
+  { name: "Go", aliases: ["golang", "go language"] },
   { name: "Agile", aliases: ["agile", "scrum"] },
 ];
 
-const SECTION_RULES = [
-  { label: "Contact details", patterns: ["email", "phone", "linkedin", "contact"] },
-  { label: "Professional summary", patterns: ["summary", "profile", "objective", "about me"] },
-  { label: "Technical skills", patterns: ["skills", "technical skills", "technologies", "toolbox"] },
-  { label: "Experience", patterns: ["experience", "employment", "work history", "internship"] },
-  { label: "Projects", patterns: ["projects", "project experience", "personal projects"] },
-  { label: "Education", patterns: ["education", "academic background", "qualification"] },
-  { label: "Certifications", patterns: ["certifications", "certificates", "licenses"] },
-] as const;
-
 const ACTION_VERBS = [
-  "achieved", "automated", "built", "collaborated", "created", "delivered",
-  "designed", "developed", "engineered", "improved", "implemented", "increased",
-  "launched", "led", "maintained", "optimized", "reduced", "resolved", "streamlined",
-  "tested", "trained",
+  "achieved",
+  "automated",
+  "built",
+  "collaborated",
+  "created",
+  "delivered",
+  "designed",
+  "developed",
+  "engineered",
+  "improved",
+  "implemented",
+  "increased",
+  "launched",
+  "led",
+  "maintained",
+  "optimized",
+  "reduced",
+  "resolved",
+  "streamlined",
+  "tested",
+  "trained",
+  "wrote",
+  "edited",
+  "managed",
+  "produced",
+  "published",
+  "analysed",
+  "analyzed",
+  "audited",
+  "coordinated",
+  "grew",
+  "shipped",
+  "cut",
+  "scaled",
+  "organized",
+  "increased",
+  "mentored",
 ];
 
 const KEYWORD_STOP_WORDS = new Set([
-  "about", "across", "ability", "above", "along", "also", "and", "applicant", "are",
-  "at", "based", "been", "business", "candidate", "company", "collaboration", "communication",
-  "create", "data", "degree", "deliver", "demonstrated", "development", "experience", "for",
-  "from", "have", "ideal", "including", "into", "join", "knowledge", "looking", "management",
-  "must", "needs", "our", "preferred", "proven", "required", "responsibilities", "role", "skills", "strong",
-  "team", "teams", "the", "their", "this", "through", "using", "with", "work", "working", "year",
-  "years", "your", "you", "will", "building",
+  "about",
+  "across",
+  "ability",
+  "above",
+  "along",
+  "also",
+  "and",
+  "applicant",
+  "are",
+  "at",
+  "based",
+  "been",
+  "business",
+  "candidate",
+  "company",
+  "collaboration",
+  "communication",
+  "create",
+  "data",
+  "degree",
+  "deliver",
+  "demonstrated",
+  "development",
+  "experience",
+  "for",
+  "from",
+  "have",
+  "ideal",
+  "including",
+  "into",
+  "join",
+  "knowledge",
+  "looking",
+  "management",
+  "must",
+  "needs",
+  "our",
+  "preferred",
+  "proven",
+  "required",
+  "responsibilities",
+  "role",
+  "skills",
+  "strong",
+  "team",
+  "teams",
+  "the",
+  "their",
+  "this",
+  "through",
+  "using",
+  "with",
+  "work",
+  "working",
+  "year",
+  "benefits",
+  "apply",
+  "opportunity",
+  "employer",
+  "equal",
+  "employees",
+  "employment",
+  "applicants",
+  "disability",
+  "gender",
+  "orientation",
+  "insurance",
+  "regardless",
+  "race",
+  "national",
+  "religion",
+  "sexual",
+  "status",
+  "veteran",
+  "color",
+  "origin",
+  "compensation",
+  "range",
+  "salary",
+  "position",
+  "candidates",
+  "qualifications",
+  "description",
+  "opportunities",
+  "plus",
+  "related",
+  "minimum",
+  "understanding",
+  "excellent",
+  "able",
+  "such",
+  "help",
+  "support",
+  "high",
+  "that",
+  "other",
+  "more",
+  "what",
+  "where",
+  "when",
+  "they",
+  "which",
+  "well",
+  "environment",
+  "looking",
+  "years",
+  "your",
+  "you",
+  "will",
+  "building",
 ]);
 
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
-const PHONE_PATTERN = /(?:\+?\d[\d\s().-]{7,}\d)/;
-const LINK_PATTERN = /(?:linkedin\.com|github\.com|portfolio|behance\.net)/i;
-const METRIC_PATTERN = /\b\d+(?:\.\d+)?(?:%|\+|x\b|\s*(?:users|clients|requests|ms|seconds|minutes|hours|days|months|records|files|tests|projects|features|team members)\b)/gi;
-const HAS_METRIC_PATTERN = /\b\d+(?:\.\d+)?(?:%|\+|x\b|\s*(?:users|clients|requests|ms|seconds|minutes|hours|days|months|records|files|tests|projects|features|team members)\b)/i;
-
-function clamp(value: number, min = 0, max = 100) {
-  return Math.max(min, Math.min(max, Math.round(value)));
-}
-
 function normalise(text: string) {
   return text
     .replace(/[•●▪◦]/g, " ")
@@ -125,39 +287,38 @@ function escapeRegExp(value: string) {
 }
 
 function hasPhrase(text: string, phrase: string) {
-  const expression = new RegExp(`(^|[^a-z0-9+#.])${escapeRegExp(phrase)}(?=$|[^a-z0-9+#.])`, "i");
+  const expression = new RegExp(
+    `(^|[^a-z0-9+#])${escapeRegExp(phrase)}(?=$|[^a-z0-9+#])`,
+    "i",
+  );
   return expression.test(text);
 }
 
 // Scan each posting once, preserving overlaps such as "postgresql" (SQL and PostgreSQL).
 const skillAliases = new RegExp(
-  "(?:^|[^a-z0-9+#.])(?=(" + SKILLS.flatMap(skill => skill.aliases)
-    .sort((a, b) => b.length - a.length).map(escapeRegExp).join("|") + ")(?=$|[^a-z0-9+#.]))", "g",
+  "(?:^|[^a-z0-9+#])(?=(" +
+    SKILLS.flatMap((skill) => skill.aliases)
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRegExp)
+      .join("|") +
+    ")(?=$|[^a-z0-9+#]))",
+  "g",
 );
 
 export function findSkills(text: string) {
-  const aliases = new Set(Array.from(normalise(text).matchAll(skillAliases), match => match[1]));
-  return SKILLS.filter(skill => skill.aliases.some(alias => aliases.has(alias))).map(skill => skill.name);
-}
-
-function sectionPresent(text: string, patterns: readonly string[]) {
-  const content = normalise(text);
-  return patterns.some((pattern) => hasPhrase(content, pattern));
-}
-
-function countMatches(text: string, pattern: RegExp) {
-  return Array.from(text.matchAll(pattern)).length;
-}
-
-function unique<T>(values: T[]) {
-  return [...new Set(values)];
+  const aliases = new Set(
+    Array.from(normalise(text).matchAll(skillAliases), (match) => match[1]),
+  );
+  return SKILLS.filter((skill) =>
+    skill.aliases.some((alias) => aliases.has(alias)),
+  ).map((skill) => skill.name);
 }
 
 export function extractKeywords(text: string, excluded: string[] = []) {
   const excludedTerms = new Set(excluded.map((term) => term.toLowerCase()));
   const counts = new Map<string, number>();
 
-  for (const rawToken of normalise(text).split(/[^a-z0-9+#.]+/)) {
+  for (const rawToken of normalise(text).split(/[^a-z0-9+#]+/)) {
     const token = rawToken.replace(/^[.#]+|[.#]+$/g, "");
     if (
       token.length < 4 ||
@@ -178,182 +339,381 @@ export function extractKeywords(text: string, excluded: string[] = []) {
     .slice(0, 12);
 }
 
-function limit(values: string[], max = 5) {
-  return unique(values).slice(0, max);
-}
+const actionPattern = new RegExp(
+  "\\b(?:" + ACTION_VERBS.join("|") + ")\\b",
+  "i",
+);
+export class InvalidDocument extends Error {}
 
-export function analyzeResumeLocally(resumeText: string): LocalResumeAnalysis {
-  const source = resumeText.trim();
-  const content = normalise(source);
-  const words = source.match(/[A-Za-z][A-Za-z+#.-]*/g) ?? [];
-  const skills = findSkills(source);
-  const hasEmail = EMAIL_PATTERN.test(source);
-  const hasPhone = PHONE_PATTERN.test(source);
-  const hasLink = LINK_PATTERN.test(source);
-  const sections = new Map(
-    SECTION_RULES.map((rule) => [rule.label, sectionPresent(source, rule.patterns)]),
+function checkResume(source: string) {
+  const text = source.trim().replace(/\r\n?/g, "\n");
+  const lines = text
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const words = text.match(/\p{L}[\p{L}+#.-]*/gu) ?? [];
+  const certificate =
+    /\b(?:certificate of|this (?:is to )?certifies|certify that|proudly presented to|awarded to|has successfully completed|credential id|certificate id)\b/i;
+  if (
+    /^(?:certificate of|this (?:is to )?certifies|this is to certify that|proudly presented to)/i.test(
+      text,
+    ) ||
+    (certificate.test(text.slice(0, 450)) &&
+      !EMAIL_PATTERN.test(text.slice(0, 220)) &&
+      !/^certifications?\s*[:\n]/im.test(text))
+  )
+    throw new InvalidDocument(
+      "This looks like a certificate. Upload your complete resume with education, skills and projects or work history.",
+    );
+  if (
+    words.length < 35 ||
+    new Set(words.map((w) => w.toLowerCase())).size < 23 ||
+    text.length > 100000
+  )
+    throw new InvalidDocument(
+      "We couldn’t read enough distinct resume content. Export a complete, selectable-text PDF under 100,000 characters.",
+    );
+  const email = EMAIL_PATTERN.test(text);
+  const phone = /(?:^|[^\d])(?:\+?\d[ ().-]*){10,14}\d?(?!\d)/.test(text);
+  const link =
+    /(?:linkedin\.com\/in\/|github\.com\/|behance\.net\/|portfolio\s*[:–-]?\s*https?:\/\/)\S+/i.test(
+      text,
+    );
+  const heading = (names: string) =>
+    new RegExp(
+      "^(?:[•#|* \\t-]*)(?:" + names + ")(?:\\s*$|\\s*[:|–-]|\\s{2,})",
+      "im",
+    ).test(text);
+  const education =
+    heading(
+      "education(?:al background)?|academics?|academic (?:history|background|qualifications?)|qualifications?",
+    ) ||
+    /\b(?:B\.?\s?Tech|B\.?E\. |bachelor|diploma|master(?:s)? of|BSc|MCA|BCA|MBA)\b/i.test(
+      text,
+    );
+  const skills = heading(
+    "(?:(?:key|core|professional|technical|relevant) )?skills(?: & tools)?|technologies|tools|competencies|tech stack",
   );
-  sections.set("Contact details", hasEmail || hasPhone || hasLink);
-  const metrics = countMatches(source, METRIC_PATTERN);
-  const actionVerbs = ACTION_VERBS.filter((verb) => hasPhrase(content, verb)).length;
-  const projectEvidence = sections.get("Projects") || /(?:github|deployed|repository|application|dashboard|api)/i.test(source);
-  const experienceEvidence = sections.get("Experience") || /(?:intern|freelance|volunteer|trainee)/i.test(source);
-  const hasEducation = sections.get("Education") || /(?:bachelor|master|diploma|university|college)/i.test(source);
-  const hasSummary = sections.get("Professional summary") ?? false;
-  const hasSkillsSection = sections.get("Technical skills") ?? false;
-  const hasCertifications = sections.get("Certifications") ?? false;
-  const lines = source.split(/\n+/).filter((line) => line.trim().length > 0);
-  const bulletLikeLines = lines.filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+/.test(line)).length;
-
-  if (words.length < 40) {
-    return {
-      atsScore: 0,
-      summary: "We could not extract enough readable resume text to score it. Use a text-based PDF instead of a scanned image and upload it again.",
-      strengths: [],
-      weaknesses: ["The uploaded PDF does not contain enough selectable text for an ATS to parse reliably."],
-      missingSections: ["Readable resume content"],
-      suggestions: ["Export your resume as a text-based PDF, then upload the new file for a reliable ATS check."],
-    };
-  }
-
-  const contactScore = (hasEmail ? 3 : 0) + (hasPhone ? 2 : 0) + (hasLink ? 3 : 0);
-  const structureScore =
-    (hasSummary ? 3 : 0) +
-    (hasSkillsSection ? 4 : 0) +
-    (experienceEvidence ? 4 : 0) +
-    (projectEvidence ? 4 : 0) +
-    (hasEducation ? 3 : 0) +
-    (hasCertifications ? 2 : 0) +
-    (sections.get("Contact details") ? 2 : 0);
-  const technicalScore = Math.min(18, skills.length * 2.25);
-  const evidenceScore =
-    (projectEvidence ? 4 : 0) +
-    (experienceEvidence ? 4 : 0) +
-    Math.min(7, metrics * 1.5) +
-    Math.min(5, actionVerbs) +
-    (hasLink ? 2 : 0) +
-    (hasCertifications ? 2 : 0);
-  const lengthScore = words.length >= 250 && words.length <= 950 ? 6 : words.length >= 160 ? 3 : 0;
-  const readabilityScore =
-    lengthScore +
-    Math.min(4, bulletLikeLines / 2) +
-    Math.min(4, [...sections.values()].filter(Boolean).length / 1.5) +
-    (words.length <= 1200 ? 4 : 1);
-  const alignmentScore =
-    (hasSummary ? 2 : 0) +
-    (skills.length >= 5 ? 3 : skills.length >= 3 ? 2 : 1) +
-    (projectEvidence || experienceEvidence ? 3 : 0) +
-    (hasEducation ? 2 : 0);
-  const atsScore = clamp(contactScore + structureScore + technicalScore + evidenceScore + readabilityScore + alignmentScore);
-
-  const missingSections = SECTION_RULES.filter((rule) => !sections.get(rule.label)).map((rule) => rule.label);
-  const strengths: string[] = [];
-  const weaknesses: string[] = [];
-  const suggestions: string[] = [];
-
-  if (contactScore >= 5) strengths.push("Your contact details are easy for an ATS to locate.");
-  else {
-    weaknesses.push("Contact details are incomplete or hard to detect.");
-    suggestions.push("Place a plain-text email address, phone number, and one professional link in the header.");
-  }
-
-  if (hasSkillsSection && skills.length >= 4) {
-    strengths.push(`A dedicated skills section surfaces ${skills.length} recognised technical tools.`);
-  } else {
-    weaknesses.push("Technical skills are not grouped clearly enough for a fast keyword scan.");
-    suggestions.push("Add a focused Technical Skills section with tools you have actually used, grouped by category.");
-  }
-
-  if (projectEvidence) strengths.push("Project evidence gives recruiters something concrete to evaluate.");
-  else {
-    weaknesses.push("There is little visible project or practical-work evidence.");
-    suggestions.push("Add one or two relevant projects with your contribution, stack, and outcome—only work you have completed.");
-  }
-
-  if (experienceEvidence) strengths.push("Relevant work, internship, or practical experience is present.");
-  else {
-    weaknesses.push("Relevant experience is not clearly labelled.");
-    suggestions.push("If you have internships, freelance work, volunteering, or campus leadership, label it clearly with dates and outcomes.");
-  }
-
-  if (metrics >= 2) strengths.push("Measurable outcomes make several achievements more credible.");
-  else {
-    weaknesses.push("Most accomplishments lack measurable impact.");
-    suggestions.push("Rewrite real achievements with specific results such as performance changes, scale, accuracy, or time saved where you can verify them.");
-  }
-
-  if (!hasSummary) {
-    suggestions.push("Add a two-to-three line professional summary tailored to the role you are pursuing.");
-  }
-
-  if (!hasEducation) {
-    suggestions.push("Add an Education section with your degree, institution, and expected or completed graduation date.");
-  }
-
-  if (words.length > 1200) {
-    weaknesses.push("The resume is text-heavy, which can hide the strongest evidence.");
-    suggestions.push("Condense older or less relevant bullets so the strongest evidence fits comfortably in one or two pages.");
-  }
-
-  const scoreLabel = atsScore >= 80 ? "strong" : atsScore >= 60 ? "promising" : "developing";
-  const summary = `This is a ${scoreLabel} local ATS score based on readable structure, ${skills.length} recognised skills, and evidence in the document. The score is calculated on the server without sending your resume to an LLM.`;
-
+  const work = heading(
+    "(?:(?:work|professional|relevant|industry|internship|employment) )?experience[s]?|employment(?: history)?|work history|internships?|volunteering",
+  );
+  const projects = heading(
+    "(?:(?:academic|personal|key|selected|technical|relevant) )?projects?|project experience|portfolio",
+  );
+  const actions = lines.filter(
+    (line) => line.split(/\s+/).length >= 5 && actionPattern.test(line),
+  );
+  const sections = [education, skills, work, projects].filter(Boolean).length;
+  if (
+    sections < 2 ||
+    (!(phone || email || link) && sections < 3) ||
+    (!work && !projects && !actions.length) ||
+    (certificate.test(text.slice(0, 500)) &&
+      !/^certifications?\s*[:\n]/im.test(text)) ||
+    /^(?:dear (?:hiring|recruit)|job description|invoice|we are hiring)/im.test(
+      text.slice(0, 250),
+    )
+  )
+    throw new InvalidDocument(
+      "We couldn’t identify a resume. Include contact details and clearly labelled sections such as Education, Skills, Projects or Experience. Certificates and job ads can’t be scored.",
+    );
   return {
-    atsScore,
-    summary,
-    strengths: limit(strengths),
-    weaknesses: limit(weaknesses),
-    missingSections,
-    suggestions: limit(suggestions),
+    text,
+    words,
+    lines,
+    email,
+    phone,
+    link,
+    education,
+    skills,
+    work,
+    projects,
+    actions,
   };
 }
 
-export function analyzeJobMatchLocally(resumeText: string, jobDescription: string): LocalJobMatchAnalysis {
-  const desiredSkills = findSkills(jobDescription);
-  const resumeSkills = findSkills(resumeText);
-  const matchedSkills = desiredSkills.filter((skill) => resumeSkills.includes(skill));
-  const missingSkills = desiredSkills.filter((skill) => !resumeSkills.includes(skill));
-  const roleKeywords = extractKeywords(jobDescription, [...desiredSkills, ...resumeSkills]);
-  const matchedKeywords = roleKeywords.filter((keyword) => hasPhrase(normalise(resumeText), keyword));
-  const missingKeywords = roleKeywords.filter((keyword) => !hasPhrase(normalise(resumeText), keyword));
-  const skillCoverage = desiredSkills.length ? matchedSkills.length / desiredSkills.length : 0.5;
-  const keywordCoverage = roleKeywords.length ? matchedKeywords.length / roleKeywords.length : skillCoverage;
-  const evidence =
-    (/(?:projects?|portfolio|github|deployed)/i.test(resumeText) ? 0.35 : 0) +
-    (/(?:experience|intern|employment|freelance)/i.test(resumeText) ? 0.35 : 0) +
-    (HAS_METRIC_PATTERN.test(resumeText) ? 0.3 : 0);
-  const atsScore = clamp(skillCoverage * 60 + keywordCoverage * 25 + evidence * 15);
-
-  const strengths = [
-    matchedSkills.length
-      ? `Your resume directly matches ${matchedSkills.length} named role skill${matchedSkills.length === 1 ? "" : "s"}.`
-      : "The scan found limited direct overlap with the role's named tools.",
-    matchedKeywords.length
-      ? `${matchedKeywords.length} role-specific keyword${matchedKeywords.length === 1 ? " is" : "s are"} already represented in the resume.`
-      : "Role-specific terminology is largely absent from the resume text.",
+type Factor = {
+  label: string;
+  points: number;
+  max: number;
+  evidence: string;
+  improve: string;
+};
+export function analyzeResumeLocally(source: string) {
+  const {
+    text,
+    words,
+    lines,
+    email,
+    phone,
+    link,
+    education,
+    skills,
+    work,
+    projects,
+    actions,
+  } = checkResume(source);
+  const tools = findSkills(text);
+  const used = findSkills(actions.join("\n"));
+  const metrics = actions.filter((l) =>
+    /\b\d+(?:\.\d+)?\s*(?:%|x\b|\+?\s*(?:users|clients|requests|ms|seconds|minutes|hours|days|records|files|tests|tasks|videos|views|readers|articles|customers|students|people)\b)/i.test(
+      l,
+    ),
+  );
+  const bullets = lines.filter((l) =>
+    /^([-*•●▪◦]|\d+[.)])\s*\S/.test(l),
+  ).length;
+  const fields = [
+    email && "Email",
+    phone && "Phone",
+    link && "Professional link",
+  ].filter(Boolean);
+  const sections = {
+    Education: education,
+    Skills: skills,
+    "Projects or experience": projects || work,
+  };
+  const missingSections = Object.entries(sections)
+    .filter(([, ok]) => !ok)
+    .map(([name]) => name);
+  const factors: Factor[] = [
+    {
+      label: "Contact",
+      points: (email ? 8 : 0) + (phone ? 5 : 0) + (link ? 2 : 0),
+      max: 15,
+      evidence: fields.join(" · ") || "No contact details detected",
+      improve:
+        "Include a plain-text email (8), phone (5) and a portfolio or professional link (2).",
+    },
+    {
+      label: "Structure",
+      points:
+        (education ? 6 : 0) + (skills ? 6 : 0) + (work || projects ? 8 : 0),
+      max: 20,
+      evidence: [
+        education && "Education",
+        skills && "Skills",
+        work && "Experience",
+        projects && "Projects",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      improve:
+        "Label Education (6), Skills (6) and Projects or Experience (8) on separate lines. A campus project counts.",
+    },
+    {
+      label: "Skills in use",
+      points: Math.min(10, tools.length * 2) + Math.min(10, used.length * 5),
+      max: 20,
+      evidence:
+        (tools.join(", ") || "No recognised tools") +
+        " · In action lines — " +
+        (used.join(", ") || "none"),
+      improve:
+        "Each recognised skill earns 2 points up to 10. Show how you used two skills in action lines for 5 each.",
+    },
+    {
+      label: "Contributions",
+      points: Math.min(20, new Set(actions).size * 5),
+      max: 20,
+      evidence:
+        new Set(actions).size +
+        " distinct lines with an action verb and at least five words",
+      improve:
+        "Start each line with what you did, then name the task and result. Each distinct action line earns 5 points.",
+    },
+    {
+      label: "Measurable impact",
+      points: Math.min(15, new Set(metrics).size * 7.5),
+      max: 15,
+      evidence:
+        new Set(metrics).size +
+        " action lines with a measurable result or scale",
+      improve:
+        "Each measured action earns 7.5 points. Use real scale or change, such as users served, hours saved or views.",
+    },
+    {
+      label: "Readability",
+      points:
+        (words.length >= 150 && words.length <= 1000 ? 5 : 0) +
+        Math.min(5, bullets),
+      max: 10,
+      evidence: words.length + " words · " + bullets + " bullets",
+      improve:
+        "Aim for 150–1,000 words (5) and separate achievements into short bullets (1 each up to 5).",
+    },
   ];
-
-  const suggestions: string[] = [];
-  if (missingSkills.length) {
-    suggestions.push(`Prioritise learning or demonstrating ${missingSkills.slice(0, 3).join(", ")} before adding those terms to your resume.`);
-  }
-  if (missingKeywords.length) {
-    suggestions.push(`Where truthful, reflect relevant work using the role's language: ${missingKeywords.slice(0, 4).join(", ")}.`);
-  }
-  if (evidence < 0.7) {
-    suggestions.push("Connect relevant skills to projects or experience bullets with concrete outcomes so the match is supported by evidence.");
-  }
-  if (!suggestions.length) {
-    suggestions.push("Keep your project and experience bullets specific to the responsibilities of this role before applying.");
-  }
-
+  const gaps = factors
+    .filter((f) => f.points < f.max)
+    .sort((a, b) => b.max - b.points - (a.max - a.points));
   return {
-    atsScore,
+    examples: actions
+      .filter((l) => !metrics.includes(l) && !EMAIL_PATTERN.test(l))
+      .slice(0, 2)
+      .map((l) => l.slice(0, 180)),
+    atsScore: Math.round(factors.reduce((n, f) => n + f.points, 0)),
+    factors,
+    summary: gaps.length
+      ? "Start with " +
+        gaps[0].label.toLowerCase() +
+        ". You have " +
+        tools.length +
+        " recognised skills and " +
+        new Set(metrics).size +
+        " measured contributions."
+      : "All six checks are covered. Compare the resume against your target job next.",
+    strengths: factors.filter((f) => f.points > 0).map((f) => f.evidence),
+    weaknesses: gaps.map((f) => f.label),
+    missingSections,
+    suggestions: gaps.map((f) => f.improve),
+  };
+}
+
+export function roleSignals(description: string) {
+  const body = description
+    .split(/\n+/)
+    .filter(
+      (s) =>
+        !/^(?:we are an equal|equal (?:employment )?opportunity|we do not discriminate)/i.test(
+          s.trim(),
+        ),
+    )
+    .join("\n")
+    .replace(
+      /\b(?:no|without)\s+([\w+#.]+)\s+(?:experience\s+)?(?:required|needed)/gi,
+      "",
+    );
+  const lines = body.split(/[\n.!?]+(?=\s|$)/).filter((l) => l.trim());
+  const targeted = lines.filter(
+    (l) =>
+      /\b(require|must|experience|proficien|skill|know|familiar|ability|responsib|design|edit|build|create|maintain|develop|manage|write|own|test|support|deliver|collaborate|expert|work with|use|using|preferred|implement|produce|optimi|qualif)/i.test(
+        l,
+      ) || /^[•*-]/.test(l.trim()),
+  );
+  const text = targeted.length ? targeted.join("\n") : body;
+  const skills = findSkills(body);
+  const aliases = SKILLS.filter((s) => skills.includes(s.name)).flatMap((s) =>
+    s.aliases.flatMap((a) => a.split(/[^a-z0-9+#]+/)),
+  );
+  return {
+    skills,
+    keywords: extractKeywords(text, [...skills, ...aliases]).slice(0, 8),
+  };
+}
+
+// Both listing scores and saved comparisons use the same rounding and weights.
+export function matchPoints(
+  skillCount: number,
+  termCount: number,
+  matchedSkills: number,
+  matchedTerms: number,
+) {
+  const skillMax = skillCount ? (termCount ? 80 : 100) : 0;
+  const termMax = termCount ? 100 - skillMax : 0;
+  const skillPoints = skillCount
+    ? Math.round((skillMax * matchedSkills) / skillCount)
+    : 0;
+  const termPoints = termCount
+    ? Math.round((termMax * matchedTerms) / termCount)
+    : 0;
+  return { skillMax, termMax, skillPoints, termPoints };
+}
+export function analyzeJobMatchLocally(
+  resumeText: string,
+  jobDescription: string,
+) {
+  checkResume(resumeText);
+  const jd = jobDescription.trim();
+  const { skills, keywords } = roleSignals(jd);
+  if (
+    jd === resumeText.trim() ||
+    jd.split(/\s+/).length < 12 ||
+    !/\b(?:responsib|require|seeking|hiring|qualif|experience|candidate|proficien|role|looking for|you will|you.ll|must|skills|ability|duties|knowledge of|familiar)/i.test(
+      jd,
+    ) ||
+    /\b(?:certificate of|certify that|has successfully completed)\b/i.test(
+      jd,
+    ) ||
+    (EMAIL_PATTERN.test(jd) &&
+      /\n(?:projects|education|work experience)\s*[:\n]/i.test(jd)) ||
+    (!skills.length && keywords.length < 3)
+  )
+    throw new InvalidDocument(
+      "Paste the job responsibilities and required skills. A title, short keyword list or certificate isn’t enough to compare.",
+    );
+  const present = findSkills(resumeText);
+  const matchedSkills = skills.filter((s) => present.includes(s));
+  const missingSkills = skills.filter((s) => !present.includes(s));
+  const matchedKeywords = keywords.filter((k) => hasPhrase(resumeText, k));
+  const missingKeywords = keywords.filter((k) => !matchedKeywords.includes(k));
+  const { skillMax, termMax, skillPoints, termPoints } = matchPoints(
+    skills.length,
+    keywords.length,
+    matchedSkills.length,
+    matchedKeywords.length,
+  );
+  const factors: Factor[] = [];
+  function coverage(
+    label: string,
+    all: string[],
+    found: string[],
+    max: number,
+    points: number,
+    improve: string,
+  ) {
+    if (!all.length) return;
+    factors.push({
+      label,
+      points,
+      max,
+      evidence:
+        found.length +
+        " of " +
+        all.length +
+        " found · " +
+        (found.join(", ") || "No overlap"),
+      improve,
+    });
+  }
+  coverage(
+    "Named skills",
+    skills,
+    matchedSkills,
+    skillMax,
+    skillPoints,
+    "Demonstrate " +
+      missingSkills.slice(0, 3).join(", ") +
+      " in a project if you have used them. Otherwise treat them as learning goals.",
+  );
+  coverage(
+    "Role terms",
+    keywords,
+    matchedKeywords,
+    termMax,
+    termPoints,
+    "Review these terms in context — " +
+      missingKeywords.slice(0, 4).join(", ") +
+      ". Rephrase related work only when accurate.",
+  );
+  return {
+    atsScore: factors.reduce((n, f) => n + f.points, 0),
     matchedSkills,
     missingSkills,
     matchedKeywords,
     missingKeywords,
-    strengths: limit(strengths),
-    suggestions: limit(suggestions),
+    factors,
+    strengths: factors.map((f) => f.evidence),
+    suggestions: factors.filter((f) => f.points < f.max).map((f) => f.improve),
   };
+}
+
+// Keep the breakdown with the evidence in the existing JSON column. Old rows held only a list.
+export function unpackReport<T extends { strengths: unknown }>(row: T) {
+  const data = row.strengths;
+  return data &&
+    typeof data === "object" &&
+    "factors" in data &&
+    "items" in data
+    ? { ...row, strengths: data.items, factors: data.factors }
+    : row;
 }

@@ -1,4 +1,4 @@
-import { findSkills, extractKeywords } from "./ats.service.js";
+import { findSkills, roleSignals, matchPoints } from "./ats.service.js";
 import {
   boardRequests,
   remoteJobs,
@@ -6,7 +6,60 @@ import {
   type Listing,
 } from "./jobBoards.js";
 
-type IndexedJob = Listing & { skills?: string[]; keywords?: string[] };
+type IndexedJob = Listing &
+  Partial<ReturnType<typeof classify>> & {
+    skills?: string[];
+    keywords?: string[];
+  };
+
+export function classify(job: Listing) {
+  const { title, description } = job;
+  const internship =
+    /\b(interns?|internships?|apprentice|co-op)\b/i.test(title) ||
+    job.type === "Internship";
+  const senior =
+    /\b(senior|sr|staff|principal|head|lead|director|vp|manager|architect)\b/i.test(
+      title,
+    );
+  const fresher =
+    internship ||
+    (!senior &&
+      (/\b(new grad|freshers?|graduate|trainee|entry.level|junior|jr|campus|early career|engineer i|sde 1)\b/i.test(
+        title,
+      ) ||
+        /\b(?:freshers?|new graduates?|no (?:prior )?experience|0\s*(?:[-–]|to)\s*[12]\s*years?|entry.level)\b/i.test(
+          description,
+        )));
+  const technical =
+    /\b(software|engineers?|engineering|developer|technician|sde|swe|programmer|technical|devops|data|product analyst|qa|machine learning|cybersecurity|security analyst|cloud|it support|research scientist|full.stack|frontend|backend|technology|database|systems|robotics|sre|computer vision|architect|ai researcher)\b/i.test(
+      title,
+    ) &&
+    !/\b(recruiter|writer|editor|sales|marketing|talent|account executive)\b/i.test(
+      title,
+    );
+  const mode =
+    job.mode ||
+    (/\bhybrid\b/i.test(title + " " + job.location)
+      ? "Hybrid"
+      : /\bremote\b/i.test(title + " " + job.location)
+        ? "Remote"
+        : /\bon[- ]?site\b/i.test(title + " " + job.location)
+          ? "On-site"
+          : "");
+  return {
+    mode,
+    type: internship ? "Internship" : job.type,
+    level: internship
+      ? "Internship"
+      : fresher
+        ? "Fresher"
+        : senior
+          ? "Senior"
+          : "",
+    category: technical ? "Technical" : "Non-technical",
+  };
+}
+
 const ttl = 120_000;
 async function refresh() {
   const batches = await Promise.allSettled(boardRequests());
@@ -14,7 +67,10 @@ async function refresh() {
   for (const batch of batches) {
     if (batch.status === "rejected") continue;
     for (const job of batch.value) {
-      if (job.description && validListing(job)) unique.set(job.apply, job);
+      if (job.description && validListing(job)) {
+        const facts = classify(job);
+        unique.set(job.apply, { ...job, ...facts });
+      }
     }
   }
   if (!unique.size && batches.some((b) => b.status === "rejected"))
@@ -36,22 +92,22 @@ function rank(jobs: IndexedJob[], resume: string) {
   const words = new Set(resume.toLowerCase().split(/[^a-z0-9+#]+/));
   return jobs.map((job) => {
     if (!resume) return { job, score: null, matched: [], missing: [] };
-    const desired = (job.skills ??= findSkills(job.description));
-    const keywords = (job.keywords ??= extractKeywords(job.description, [
-      ...desired,
-      job.company,
-    ]));
+    if (!job.skills || !job.keywords)
+      Object.assign(job, roleSignals(job.description));
+    const desired = job.skills!;
+    const keywords = job.keywords!;
     const matched = desired.filter((skill) => skills.has(skill));
     const terms = keywords.filter((term) => words.has(term));
-    const weight = (desired.length ? 70 : 0) + (keywords.length ? 30 : 0);
-    const score = weight
-      ? Math.round(
-          (100 *
-            ((70 * matched.length) / (desired.length || 1) +
-              (30 * terms.length) / (keywords.length || 1))) /
-            weight,
-        )
-      : null;
+    const points = matchPoints(
+      desired.length,
+      keywords.length,
+      matched.length,
+      terms.length,
+    );
+    const score =
+      desired.length || keywords.length
+        ? points.skillPoints + points.termPoints
+        : null;
     return {
       job,
       score,
@@ -67,6 +123,8 @@ function serialize({ job, ...match }: ReturnType<typeof rank>[number]) {
 }
 
 export type SearchOptions = {
+  category?: string;
+  level?: string;
   page?: number;
   refresh?: boolean;
   remote?: boolean;
@@ -113,17 +171,31 @@ export async function searchJobs(resume: string, opts: SearchOptions = {}) {
     type: choices("type"),
     company: choices("company"),
   };
-  const query = normalize(opts.role ?? "").split(/\s+/);
+  const query = normalize(opts.role ?? "")
+    .replace(/\beditors\b/g, "editor")
+    .replace(/\bjobs?\b/g, "")
+    .trim()
+    .split(/\s+/);
   const location = normalize(opts.location ?? "");
   const keyword = normalize(opts.keyword ?? "");
   const matches = all.filter(
     (j) =>
+      (!opts.level ||
+        j.level === opts.level ||
+        (opts.level === "Fresher" && j.level === "Internship")) &&
+      (!opts.category || j.category === opts.category) &&
       (!opts.company || j.company === opts.company) &&
       (!opts.mode || j.mode === opts.mode) &&
       (!opts.type || j.type === opts.type) &&
-      normalize(j.location).includes(location) &&
-      query.every((word) =>
-        normalize(j.title + " " + j.company).includes(word),
+      (normalize(j.location).includes(location) ||
+        (location === "india" &&
+          /\b(mumbai|pune|hyderabad|bengaluru|chennai|delhi|gurgaon|gurugram|noida|kolkata|ahmedabad)\b/.test(
+            normalize(j.location),
+          ))) &&
+      query.every(
+        (word) =>
+          normalize(j.title + " " + j.company).includes(word) ||
+          (word === "editor" && /\bediting\b/i.test(j.title)),
       ) &&
       (!keyword || normalize(j.description).includes(keyword)),
   );

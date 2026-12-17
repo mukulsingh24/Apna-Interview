@@ -5,16 +5,16 @@
   --font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jbmono), ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #f6f6fc;
+  --color-canvas: #f4f7fb;
   --color-surface: #ffffff;
-  --color-ink: #191932;
-  --color-ink-soft: #555771;
+  --color-ink: #101c3a;
+  --color-ink-soft: #53617c;
   --color-muted: #71838a;
-  --color-border: #e3e2ef;
+  --color-border: #dce3f0;
 
-  --color-primary: #6754de;
-  --color-primary-dark: #5140bd;
-  --color-primary-soft: #ebe8ff;
+  --color-primary: #2854f5;
+  --color-primary-dark: #2045cc;
+  --color-primary-soft: #ebf1ff;
 
   --color-success: #16a34a;
   --color-success-soft: #ecfdf3;

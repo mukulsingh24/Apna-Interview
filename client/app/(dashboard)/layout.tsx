@@ -1,60 +1,123 @@
 "use client";
-
-import { useEffect, useRef, useState } from "react";
-import { onAuthStateChanged } from "firebase/auth";
+import { useEffect, useState } from "react";
+import { onAuthStateChanged, type User } from "firebase/auth";
 import { usePathname, useRouter } from "next/navigation";
 import { auth } from "@/app/firebase/firebase";
-import { ResumeContext } from "@/components/dashboard/ResumeContext";
+import {
+  ResumeContext,
+  blank,
+  type Profile,
+} from "@/components/dashboard/ResumeContext";
+import { api } from "@/components/dashboard/api";
 import Navbar from "@/components/dashboard/Navbar";
 import CareerCoach from "@/components/dashboard/CareerCoach";
+import type { Analysis } from "@/types/analysis";
 
-export default function DashboardLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  const [resume, setResume] = useState("");
-  const owner = useRef<string | null>(null);
-  const router = useRouter();
-  const pathname = usePathname();
-  const [checkingAuth, setCheckingAuth] = useState(true);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (owner.current !== user?.uid) setResume("");
-      owner.current = user?.uid ?? null;
-      if (!user) {
-        setCheckingAuth(true);
-        router.replace("/login?next=" + encodeURIComponent(pathname));
-        return;
-      }
-
-      setCheckingAuth(false);
-    });
-
-    return () => unsubscribe();
-  }, [router, pathname]);
-
-  if (checkingAuth) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f6f1]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#caebe2] border-t-[#102a43]" />
-
-          <p className="text-sm text-slate-500">Checking authentication...</p>
-        </div>
-      </div>
-    );
-  }
-
+function Loading() {
   return (
-    <div className="workspace min-h-screen">
-      <Navbar />
-
-      <ResumeContext.Provider value={{ resume, setResume }}>
-        {children}
-      </ResumeContext.Provider>
-      {pathname !== "/interview" && <CareerCoach />}
+    <div
+      className="grid min-h-screen place-items-center text-sm text-primary-dark"
+      role="status"
+    >
+      Opening your workspace…
     </div>
+  );
+}
+function Workspace({
+  user,
+  children,
+}: {
+  user: User;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const [document, setDocument] = useState<{
+    resume: string;
+    report?: Analysis;
+  }>({ resume: "" });
+  const [profile, setProfile] = useState<Profile>();
+  const [profileError, setFailed] = useState(false);
+  const [description, setDescription] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const fallback = {
+      ...blank,
+      fullName: user.displayName || user.email?.split("@")[0] || "",
+    };
+    api<{ profile: Profile | null }>("profile", undefined, controller.signal)
+      .then(({ profile: p }) => {
+        if (!controller.signal.aborted)
+          setProfile(
+            p
+              ? {
+                  fullName: p.fullName,
+                  targetRole: p.targetRole || "",
+                  experienceLevel: p.experienceLevel || "",
+                  education: p.education || "",
+                  skills: p.skills || [],
+                }
+              : fallback,
+          );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setFailed(true);
+          setProfile(fallback);
+        }
+      });
+    return () => controller.abort();
+  }, [user]);
+  if (!profile) return <Loading />;
+  return (
+    <ResumeContext.Provider
+      value={{
+        ...document,
+        setResume: (resume, report) => setDocument({ resume, report }),
+        profile,
+        setProfile,
+        profileError,
+        description,
+        setDescription,
+      }}
+    >
+      <div className="workspace">
+        <Navbar />
+        {profileError && (
+          <p role="alert" className="p-3 text-center bg-amber-50">
+            Profile unavailable.{" "}
+            <button
+              className="underline"
+              onClick={() => window.location.reload()}
+            >
+              Retry
+            </button>
+          </p>
+        )}
+        {children}
+        {pathname !== "/interview" && <CareerCoach />}
+      </div>
+    </ResumeContext.Provider>
+  );
+}
+export default function Layout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const [user, setUser] = useState<User | null>(null);
+  useEffect(
+    () =>
+      onAuthStateChanged(auth, (u) => {
+        setUser(u);
+        if (!u)
+          router.replace(
+            "/login?next=" + encodeURIComponent(window.location.pathname),
+          );
+      }),
+    [router],
+  );
+  return user ? (
+    <Workspace key={user.uid} user={user}>
+      {children}
+    </Workspace>
+  ) : (
+    <Loading />
   );
 }

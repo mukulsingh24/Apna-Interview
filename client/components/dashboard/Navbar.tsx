@@ -8,7 +8,6 @@ import Brand from "../Brand";
 import {
   FiGrid,
   FiFileText,
-  FiTarget,
   FiMic,
   FiBriefcase,
   FiClock,
@@ -19,17 +18,18 @@ import {
 } from "react-icons/fi";
 import { useState } from "react";
 
+import { useWorkspace } from "./ResumeContext";
 const links = [
-  { name: "Dashboard", href: "/dashboard", icon: FiGrid },
-  { name: "Resume Check", href: "/resume-analysis", icon: FiFileText },
-  { name: "Job Match", href: "/job-match", icon: FiTarget },
-  { name: "Job Search", href: "/jobs", icon: FiBriefcase },
-  { name: "Interview Prep", href: "/interview", icon: FiMic },
-  { name: "History", href: "/history", icon: FiClock },
+  { name: "Home", href: "/dashboard", icon: FiGrid },
+  { name: "Resume & fit", href: "/job-match", icon: FiFileText },
+  { name: "Find jobs", href: "/jobs", icon: FiBriefcase },
+  { name: "Practice", href: "/interview", icon: FiMic },
+  { name: "Activity", href: "/history", icon: FiClock },
   { name: "Profile", href: "/profile", icon: FiUser },
 ];
 
 export default function Navbar() {
+  const { profile } = useWorkspace();
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -53,12 +53,23 @@ export default function Navbar() {
         {links.map(({ href, name, icon: Icon }) => (
           <Link
             key={href}
+            title={name}
+            aria-label={
+              name === "Profile" ? "Profile · " + profile.fullName : name
+            }
             aria-current={path === href ? "page" : undefined}
             href={href}
             onClick={() => setOpen(false)}
           >
             <Icon />
-            {name}
+            {name === "Profile" ? (
+              <span className="max-w-28 truncate">
+                <span className="lg:hidden">Profile · </span>
+                {profile.fullName.split(" ")[0] || name}
+              </span>
+            ) : (
+              name
+            )}
           </Link>
         ))}
         <button

@@ -73,11 +73,11 @@ export function ApplicationStatus({
         }
       >
         {item.appliedAt
-          ? "Applied on external site"
-          : "Opened on external site"}
+          ? "Apply clicked · submission unverified"
+          : "Saved opening"}
       </span>
       <button
-        className="font-bold text-primary-dark underline underline-offset-2"
+        className="filter-chip text-primary-dark"
         disabled={status === "saving"}
         onClick={async () => {
           setStatus("saving");
@@ -97,7 +97,7 @@ export function ApplicationStatus({
           ? "Saving…"
           : item.appliedAt
             ? "Undo"
-            : "Mark as applied"}
+            : "Restore to tracker"}
       </button>
       {status === "failed" && (
         <span role="alert">Couldn’t save. Try again.</span>
