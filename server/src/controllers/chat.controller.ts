@@ -83,7 +83,7 @@ export const chatWithCareerCoach = async (req: AuthRequest, res: Response) => {
     console.error("CAREER COACH ERROR:", error);
     return res.status(500).json({
       success: false,
-      message: error instanceof Error ? error.message : "The career coach is unavailable right now.",
+      message: "The career coach is unavailable right now. Please try again.",
     });
   }
 };

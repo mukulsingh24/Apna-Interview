@@ -61,7 +61,7 @@ export const uploadResume = async (req: AuthRequest, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      message: "Could not save your resume analysis. Please try again.",
     });
   }
 };
@@ -93,7 +93,7 @@ export const getResumeHistory = async (req: AuthRequest, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      message: "Could not load resume history. Please try again.",
     });
   }
 };

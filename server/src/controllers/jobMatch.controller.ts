@@ -60,7 +60,7 @@ export const analyzeJobMatch = async (req: AuthRequest, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      message: "Could not analyze this job match. Please try again.",
     });
   }
 };
@@ -92,7 +92,7 @@ export const getJobMatchHistory = async (req: AuthRequest, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      message: "Could not load job match history. Please try again.",
     });
   }
 };

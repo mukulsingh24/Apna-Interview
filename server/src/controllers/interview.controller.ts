@@ -66,7 +66,7 @@ export const startInterview = async (req: AuthRequest, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      message: "Could not start the interview. Please try again.",
     });
   }
 };
@@ -310,7 +310,7 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      message: "Could not save your interview review. Please try again.",
     });
   }
 };
@@ -343,7 +343,7 @@ export const getInterviewHistory = async (req: AuthRequest, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      message: "Could not load interview history. Please try again.",
     });
   }
 };

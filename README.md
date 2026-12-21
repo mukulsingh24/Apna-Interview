@@ -8,16 +8,16 @@ A modern career-preparation studio for resume ATS reviews, job matching, intervi
 ## Production architecture
 
 ```text
-Next.js on Vercelc
+Next.js on Vercel
   └─ Firebase Authentication issues an ID token
        └─ Express API on Vercel verifies the token with Firebase Admin
-            └─ Cloud Firestore (asia-south1) stores per-user data
+            └─ Prisma stores per-user data in Neon PostgreSQL
 ```
 
 - Authentication is hosted by **Firebase Authentication**.
-- The backend is the Express API in `server/`, deployed as a Vercel serverless function.
-- Persistent application data is stored in **Cloud Firestore**, not Supabase or PostgreSQL. This removes the Supabase free-tier inactive-project pause from the product path.
-- Firestore rules deny browser-level database access. The API verifies the user token and scopes every read and write to that user.
+- The Express API in `server/` runs on Vercel in Sydney (`syd1`), alongside the Neon project `apna-interview` (`aws-ap-southeast-2`).
+- Prisma uses the pooled Neon URL for the API and the direct URL for schema migrations. The server database role owns the tables and bypasses row-level security (RLS), so the API must scope user data to the verified Firebase UID.
+- Browser clients use the API. RLS is enabled without client policies. The security migration also revokes grants from `anon` and `authenticated` where those roles exist.
 - Resume ATS and job-match scoring are deterministic local server logic; PDFs and resumes are not sent to an LLM for scoring.
 - Interview generation, evaluation, and Orbit career coach use Gemini Flash Lite through a server-only, API-restricted key. If a provider is unavailable, quality local fallbacks keep practice flows usable. `GROQ_API_KEY` remains an optional alternate provider.
 
@@ -47,6 +47,8 @@ npm run dev
 cd server
 npm install
 copy .env.example .env
+# Set DATABASE_URL, DIRECT_URL and the server credentials in .env.
+npx prisma migrate deploy
 npm run dev
 ```
 
@@ -71,6 +73,8 @@ NEXT_PUBLIC_API_URL=http://localhost:5050
 ```env
 PORT=5050
 CLIENT_ORIGIN=http://localhost:3000
+DATABASE_URL=postgresql://USER:PASSWORD@ep-example-pooler.us-east-1.aws.neon.tech/neondb?sslmode=verify-full
+DIRECT_URL=postgresql://USER:PASSWORD@ep-example.us-east-1.aws.neon.tech/neondb?sslmode=verify-full
 FIREBASE_PROJECT_ID=...
 FIREBASE_CLIENT_EMAIL=...
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
@@ -87,11 +91,24 @@ GROQ_MODEL=openai/gpt-oss-20b
 ## Validation
 
 ```bash
-cd server && npm run build
-cd client && npm run lint && npm run build
+npm --prefix server test
+npm --prefix client test
+npm --prefix client run lint
+npm --prefix client run build
 ```
 
 ## Deployment notes
+
+Run `npx prisma migrate deploy` from `server/` with `DIRECT_URL` set to the target database. Prisma falls back to `DATABASE_URL` for local PostgreSQL. Vercel only needs the pooled `DATABASE_URL` at runtime. Keep both URLs out of the frontend. When adding a public table, enable RLS and revoke any client privileges on the table and its sequences in the same migration.
+
+### One-time Supabase transfer
+
+Production switched to Neon on 21 December 2026. Supabase is a snapshot of the data at cutover. New writes go only to Neon. The steps below document the original transfer to an empty destination.
+
+1. Use a fresh Neon database, apply all six migrations and keep writes paused during the final transfer and switch. The script is specific to the five application tables in this schema.
+2. In the server process environment, set `SOURCE_DATABASE_URL` to the Supabase session pooler URL without SSL parameters, `SUPABASE_CA_FILE` to the [Supabase CA certificate](https://supabase.com/docs/guides/platform/ssl-enforcement) file path, and `DIRECT_URL` to the direct Neon URL with `sslmode=verify-full`.
+3. From `server/`, run `node scripts/transfer-postgres.mjs`. It checks the migration checksums and RLS, refuses populated target tables, and compares the rows and ID sequences before committing. Run `node scripts/transfer-postgres.mjs --verify` to repeat the comparison without writing.
+4. Change the API's `DATABASE_URL` to the matching Neon pooled URL and redeploy. Check `/health`, sign-in and saved history before resuming writes. Retain Supabase for rollback. Reconcile any writes made on Neon before switching back.
 
 The Vercel frontend project uses `client` as its root directory. The separate API project uses `server` as its root directory. Both track `main` for production deployments. Production environment variables are configured in each Vercel project; Firebase Admin credentials are stored only as Vercel secrets, never in Git.
 

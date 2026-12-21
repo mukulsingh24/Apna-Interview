@@ -239,6 +239,83 @@ const response = () => ({
   },
 });
 const user = { uid: "fixture" };
+test("resume routes authenticate requests, validate previews and enforce PDF limits", async (t) => {
+  process.env.DATABASE_URL = "postgresql://localhost:1/test";
+  const { initializeApp, deleteApp } = await import("firebase-admin/app");
+  const firebase = initializeApp({ projectId: "fixture" });
+  t.after(() => deleteApp(firebase));
+  const { adminAuth } = await import("../dist/src/config/firebaseAdmin.js");
+  t.mock.method(adminAuth, "verifyIdToken", async () => user);
+  const { default: express } = await import("express");
+  const { default: routes } = await import("../dist/src/routers/resume.routes.js");
+  const app = express();
+  app.use(express.json(), routes);
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = "http://127.0.0.1:" + server.address().port;
+  const authorization = "Bearer fixture";
+  for (const path of ["/preview", "/upload", "/history"]) {
+    const method = path === "/history" ? "GET" : "POST";
+    assert.equal((await fetch(base + path, { method })).status, 401);
+  }
+  const preview = (resumeText) => fetch(base + "/preview", {
+    method: "POST",
+    headers: { authorization, "Content-Type": "application/json" },
+    body: JSON.stringify({ resumeText }),
+  });
+  for (const invalid of [undefined, 123, "  "]) {
+    assert.equal((await preview(invalid)).status, 400);
+  }
+  assert.equal((await preview(certificate)).status, 422);
+  const valid = await preview(student);
+  assert.equal(valid.status, 200);
+  assert.equal((await valid.json()).analysis.atsScore, review(student).atsScore);
+
+  // A failure while serializing the report must not expose an Express error page.
+  app.set("json replacer", (key, value) => {
+    if (key === "analysis") throw new Error("private report details");
+    return value;
+  });
+  const failure = await preview(student);
+  app.set("json replacer", undefined);
+  assert.equal(failure.status, 500);
+  assert.deepEqual(await failure.json(), {
+    message: "Could not preview your resume. Please try again.",
+  });
+
+  const upload = async (...files) => {
+    const body = new FormData();
+    for (const bytes of files) {
+      body.append("resume", new Blob([bytes], { type: "application/pdf" }), "test.pdf");
+    }
+    const result = await fetch(base + "/upload", {
+      method: "POST", headers: { authorization }, body,
+    });
+    assert.ok((await result.json()).message);
+    return result.status;
+  };
+  assert.equal(await upload(), 400);
+  assert.equal(await upload("one", "two"), 400);
+  assert.equal(await upload(Buffer.alloc(4 * 1024 * 1024 + 1)), 413);
+  assert.equal(await upload("invalid PDF"), 422);
+});
+
+test("a database failure returns a useful message without disclosing the driver error", async (t) => {
+  process.env.DATABASE_URL = "postgresql://localhost:1/test";
+  const { default: prisma } = await import("../dist/src/config/prisma.js");
+  const { getResumeHistory } = await import("../dist/src/controllers/resume.controller.js");
+  t.mock.method(console, "error", () => {});
+  const original = prisma.resumeAnalysis.findMany;
+  t.after(() => { prisma.resumeAnalysis.findMany = original; });
+  prisma.resumeAnalysis.findMany = t.mock.fn(async () => {
+    throw new Error("private database details");
+  });
+  const result = await getResumeHistory({ user }, response());
+  assert.equal(result.code, 500);
+  assert.match(result.body.message, /resume history/i);
+  assert.doesNotMatch(JSON.stringify(result.body), /private database details/);
+});
 test("upload controller rejects a certificate PDF without writing history and stores a valid report", async (t) => {
   process.env.DATABASE_URL = "postgresql://localhost:1/test";
   const { default: prisma } = await import("../dist/src/config/prisma.js");
