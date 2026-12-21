@@ -3,6 +3,7 @@ import { AuthRequest } from "../middleware/auth.middleware.js";
 import prisma from "../config/prisma.js";
 import {
   GenerateInterviewQuestions,
+  interviewContext,
   EvaluateInterview,
   nextInterviewQuestion,
 } from "../services/api.service.js";
@@ -22,7 +23,7 @@ export const startInterview = async (req: AuthRequest, res: Response) => {
     const cleanDifficulty = typeof difficulty === "string" ? difficulty : "";
     const cleanInterviewType =
       typeof interviewType === "string" ? interviewType : "";
-    const questionCount = 10;
+    const questionCount = req.body.length === "quick" ? 5 : 10;
 
     if (
       !cleanRole ||
@@ -40,6 +41,7 @@ export const startInterview = async (req: AuthRequest, res: Response) => {
       cleanDifficulty,
       cleanInterviewType,
       1,
+      interviewContext(req.body.context),
     );
 
     const session = await prisma.interviewSession.create({
@@ -126,6 +128,7 @@ export const advanceInterview = async (req: AuthRequest, res: Response) => {
       session.interviewType,
       transcript,
       req.body.needsSupport === true,
+      interviewContext(req.body.context),
     );
     // Editing a previous answer invalidates the rest of that branch.
     const updated = [...questions.slice(0, questionId), next];
@@ -188,6 +191,20 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
     }
 
     if (session.status === "COMPLETED") {
+      // A lost completion response can be retried without scoring twice.
+      const saved = session.answers as TurnAnswer[];
+      if (
+        session.feedback &&
+        Array.isArray(saved) &&
+        saved.length === answers.length &&
+        saved.every((turn, i) =>
+          turn.questionId === answers[i]?.questionId &&
+          typeof answers[i]?.answer === "string" &&
+          turn.answer === answers[i].answer.trim()
+        )
+      ) {
+        return res.json({ success: true, session, evaluation: session.feedback });
+      }
       return res.status(409).json({
         success: false,
         message: "This interview has already been completed.",
@@ -264,6 +281,7 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
       String(session.difficulty),
       String(session.interviewType),
       uniqueAnswers,
+      interviewContext(req.body.context),
     );
 
     const updatedSession = await prisma.interviewSession.update({

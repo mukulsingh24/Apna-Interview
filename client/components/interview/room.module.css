@@ -109,7 +109,9 @@
 }
 .controls .end {
   background: #d93025;
-  width: 72px;
+  padding: 0 1.1rem;
+  font-size: 14px;
+  font-weight: 650;
 }
 .controls .end:hover {
   background: #b9251b;
@@ -135,9 +137,6 @@
   .controls button {
     height: 40px;
     min-width: 40px;
-  }
-  .controls .end {
-    width: 48px;
   }
 }
 @media (max-height: 720px) {
@@ -174,4 +173,26 @@
   margin: 5px 10px;
   padding: 10px 16px;
   font-weight: 650;
+}
+
+.stage[data-camera="false"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+}
+.progress {
+  width: 100%;
+  height: 3px;
+  border: 0;
+  background: #223356;
+  color: #c9ff80;
+  appearance: none;
+}
+.progress::-webkit-progress-bar {
+  background: #223356;
+}
+.progress::-webkit-progress-value {
+  background: #c9ff80;
+}
+.progress::-moz-progress-bar {
+  background: #c9ff80;
 }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { searchJobs } from "../dist/src/services/jobs.service.js";
 import {
   GenerateInterviewQuestions,
+  interviewContext,
   nextInterviewQuestion,
   isPass,
   EvaluateInterview,
@@ -231,4 +232,164 @@ test("hosted follow-ups see previous answers and local fallback handles a repeat
   assert.notEqual(fallback.question, reply.question);
   assert.match(fallback.question, /Redis/);
   process.env.GEMINI_API_KEY = "";
+});
+
+test("quick practice uses bounded context without saving the pasted documents", async (t) => {
+  process.env.DATABASE_URL = "postgresql://localhost:1/test";
+  process.env.GROQ_API_KEY = process.env.GEMINI_API_KEY = "";
+  const { default: db } = await import("../dist/src/config/prisma.js");
+  const { startInterview } =
+    await import("../dist/src/controllers/interview.controller.js");
+  const context = interviewContext({
+    company: "  Example Co ",
+    resume: "sample@example.com +91 9876543210 Portfolio",
+    jobDescription: "SQL ".repeat(1100),
+    focus: { invalid: true },
+    unexpected: "extra",
+  });
+  assert.equal(context.jobDescription.length, 4000);
+  assert.equal(context.focus, "");
+  assert.equal(context.resume, "[email] [phone] Portfolio");
+  const table = db.interviewSession;
+  const original = table.create;
+  t.after(() => {
+    table.create = original;
+  });
+  table.create = async ({ data }) => data;
+  const result = await startInterview(
+    {
+      user: { uid: "u" },
+      body: {
+        interviewType: "Mixed",
+        targetRole: "Analyst",
+        difficulty: "Easy",
+        length: "quick",
+        context,
+      },
+    },
+    {
+      status(code) {
+        assert.equal(code, 201);
+        return this;
+      },
+      json(body) {
+        return body.session;
+      },
+    },
+  );
+  assert.equal(result.totalQuestions, 5);
+  assert.match(result.questions[0].question, /SQL at Example Co/);
+  assert.doesNotMatch(JSON.stringify(result), /Portfolio|jobDescription/);
+});
+
+test("the opening, probe and review receive the same context and return distinct communication and knowledge grades", async (t) => {
+  process.env.GROQ_API_KEY = "";
+  process.env.GEMINI_API_KEY = "mock";
+  const context = interviewContext({
+    company: "Test",
+    focus: "Database design",
+    resume: "Project A",
+  });
+  const args = ["Developer", "Easy", "Technical"];
+  const inputs = [];
+  const question = "How would you handle retries for project A?";
+  const replies = [
+    { questions: [{ question }] },
+    {
+      acknowledgment: "You mentioned keys.",
+      question: "How do you prevent duplicate keys?",
+    },
+    {
+      questionFeedback: [
+        {
+          questionId: 1,
+          parts: [4, 2, 1],
+          communication: 3,
+          tip: "State the outcome.",
+          feedback: "Good idea.",
+          guidance: "Use a unique key.",
+        },
+        {
+          questionId: 2,
+          parts: [5, 3, 2],
+          communication: 5,
+          tip: "Ignored",
+          feedback: "Passed",
+          guidance: "Retry.",
+        },
+      ],
+    },
+  ];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    inputs.push(JSON.parse(JSON.parse(options.body).contents[0].parts[0].text));
+    return Response.json({
+      candidates: [
+        { content: { parts: [{ text: JSON.stringify(replies.shift()) }] } },
+      ],
+    });
+  });
+  const first = await GenerateInterviewQuestions(...args, 1, context);
+  const transcript = [
+    {
+      questionId: 1,
+      question: first.questions[0].question,
+      answer: "I use unique keys.",
+    },
+  ];
+  const follow = await nextInterviewQuestion(
+    ...args,
+    transcript,
+    false,
+    context,
+  );
+  transcript.push({ questionId: 2, question: follow.question, answer: "pass" });
+  const report = await EvaluateInterview(...args, transcript, context);
+  assert.equal(inputs.length, 3);
+  for (const input of inputs) assert.deepEqual(input.context, context);
+  assert.equal(inputs[1].task, "probe");
+  assert.equal(report.knowledgeScore, 40);
+  assert.equal(report.communicationScore, 30);
+  assert.equal(report.overallScore, 35);
+  assert.equal(report.questionFeedback[0].tip, "State the outcome.");
+  process.env.GEMINI_API_KEY = "";
+});
+
+test("only an exact retry can recover a completed review after a lost response", async (t) => {
+  process.env.DATABASE_URL = "postgresql://localhost:1/test";
+  const { default: db } = await import("../dist/src/config/prisma.js");
+  const { completeInterview } =
+    await import("../dist/src/controllers/interview.controller.js");
+  const table = db.interviewSession;
+  const original = table.findFirst;
+  t.after(() => {
+    table.findFirst = original;
+  });
+  const feedback = { overallScore: 70 };
+  table.findFirst = async ({ where }) => {
+    assert.deepEqual(where, { id: 42, firebaseUid: "u" });
+    return {
+      status: "COMPLETED",
+      answers: [{ questionId: 1, answer: "original" }],
+      feedback,
+    };
+  };
+  const submit = (answer) =>
+    completeInterview(
+      {
+        user: { uid: "u" },
+        params: { id: "42" },
+        body: { answers: [{ questionId: 1, answer }] },
+      },
+      {
+        status(code) {
+          this.code = code;
+          return this;
+        },
+        json(body) {
+          return this.code || body.evaluation;
+        },
+      },
+    );
+  assert.deepEqual(await submit("original"), feedback);
+  assert.equal(await submit("different"), 409);
 });

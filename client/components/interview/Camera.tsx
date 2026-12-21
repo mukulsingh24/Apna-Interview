@@ -1,8 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { FiMaximize, FiVideoOff } from "react-icons/fi";
 import type { FaceDetector } from "@mediapipe/tasks-vision";
 
-export default function Camera() {
+export default function Camera({
+  onClip,
+  muted = false,
+}: {
+  onClip?: (blob: Blob) => void;
+  muted?: boolean;
+}) {
+  const [recording, setRecording] = useState("");
+  const audioRef = useRef<MediaStreamTrack | undefined>(undefined);
+  const syncAudio = useEffectEvent(() => {
+    if (audioRef.current) audioRef.current.enabled = !muted;
+  });
+  useEffect(() => {
+    syncAudio();
+  }, [muted]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("Waiting for camera permission");
@@ -12,6 +26,7 @@ export default function Camera() {
     const video = videoRef.current!;
     const frame = frameRef.current!;
     let stream: MediaStream | undefined;
+    let recorder: MediaRecorder | undefined;
     let detector: FaceDetector | undefined;
     let timer: number | undefined;
     let disposed = false;
@@ -20,19 +35,28 @@ export default function Camera() {
     function release() {
       disposed = true;
       window.clearInterval(timer);
-      stream?.getTracks().forEach(track => track.stop());
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      audioRef.current = undefined;
+      stream?.getTracks().forEach((track) => track.stop());
       video.srcObject = null;
       detector?.close();
       detector = undefined;
     }
 
     function detect() {
-      if (!detector || video.readyState < 2 || lastFrame === video.currentTime) return;
+      if (!detector || video.readyState < 2 || lastFrame === video.currentTime)
+        return;
       lastFrame = video.currentTime;
-      const { videoWidth: w, videoHeight: h, clientWidth, clientHeight } = video;
+      const {
+        videoWidth: w,
+        videoHeight: h,
+        clientWidth,
+        clientHeight,
+      } = video;
       if (!clientWidth || !clientHeight) return;
       try {
-        const box = detector.detectForVideo(video, performance.now()).detections[0]?.boundingBox;
+        const box = detector.detectForVideo(video, performance.now())
+          .detections[0]?.boundingBox;
         frame.hidden = !box;
         if (!box) {
           setStatus("Move into view");
@@ -47,8 +71,11 @@ export default function Camera() {
         frame.style.transform = `translate(${x}px, ${y}px)`;
         frame.style.width = width + "px";
         frame.style.height = height + "px";
-        setStatus(x < 0 || y < 0 || x + width > clientWidth || y + height > clientHeight
-          ? "Move toward the centre" : "Face in frame");
+        setStatus(
+          x < 0 || y < 0 || x + width > clientWidth || y + height > clientHeight
+            ? "Move toward the centre"
+            : "Face in frame",
+        );
       } catch {
         window.clearInterval(timer);
         frame.hidden = true;
@@ -59,11 +86,15 @@ export default function Camera() {
     async function start() {
       try {
         const media = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } },
-          audio: false,
+          video: {
+            facingMode: "user",
+            width: { ideal: 960 },
+            height: { ideal: 720 },
+          },
+          audio: !!onClip,
         });
         if (disposed) {
-          media.getTracks().forEach(track => track.stop());
+          media.getTracks().forEach((track) => track.stop());
           return;
         }
         stream = media;
@@ -77,15 +108,55 @@ export default function Camera() {
       } catch (cause) {
         if (disposed) return;
         release();
-        setError(cause instanceof DOMException && cause.name === "NotAllowedError"
-          ? "Allow camera access in site settings, then turn video off and on."
-          : "Camera unavailable. Check your device, then turn video off and on.");
+        setError(
+          cause instanceof DOMException && cause.name === "NotAllowedError"
+            ? "Allow camera access in site settings, then turn video off and on."
+            : "Camera unavailable. Check your device, then turn video off and on.",
+        );
         return;
       }
       if (disposed) return;
+      if (onClip) {
+        audioRef.current = stream.getAudioTracks()[0];
+        syncAudio();
+        try {
+          const chunks: Blob[] = [];
+          let size = 0;
+          const capture = new MediaRecorder(stream, {
+            videoBitsPerSecond: 800000,
+          });
+          recorder = capture;
+          capture.ondataavailable = (event) => {
+            if (!event.data.size) return;
+            chunks.push(event.data);
+            size += event.data.size;
+            if (size >= 100_000_000 && capture.state !== "inactive") {
+              capture.stop();
+              setRecording("Recording limit reached · 100 MB");
+            }
+          };
+          capture.onerror = () => {
+            if (!disposed) setRecording("Recording interrupted");
+          };
+          capture.onstop = () => {
+            if (!disposed)
+              stream?.getAudioTracks().forEach((track) => track.stop());
+            if (chunks.length)
+              onClip(
+                new Blob(chunks, { type: chunks[0].type || capture.mimeType }),
+              );
+          };
+          capture.start(2000);
+          setRecording("Recording");
+        } catch {
+          stream.getAudioTracks().forEach((track) => track.stop());
+          setRecording("Recording unavailable");
+        }
+      }
       setStatus("Starting face tracking");
       try {
-        const { FaceDetector, FilesetResolver } = await import("@mediapipe/tasks-vision");
+        const { FaceDetector, FilesetResolver } =
+          await import("@mediapipe/tasks-vision");
         const files = await FilesetResolver.forVisionTasks("/vision");
         if (disposed) return;
         const model = await FaceDetector.createFromOptions(files, {
@@ -107,22 +178,63 @@ export default function Camera() {
       window.removeEventListener("pagehide", release);
       release();
     };
-  }, []);
+  }, [onClip]);
 
   return (
     <>
       <div className="absolute inset-0 -scale-x-100">
-        <video ref={videoRef} autoPlay playsInline muted aria-label="Your camera preview" className="h-full w-full object-cover" />
-        <div ref={frameRef} hidden className="absolute left-0 top-0 transition-[transform,width,height] duration-100">
-          {["left-0 top-0 rounded-tl-lg border-l-2 border-t-2", "right-0 top-0 rounded-tr-lg border-r-2 border-t-2",
-            "bottom-0 left-0 rounded-bl-lg border-b-2 border-l-2", "bottom-0 right-0 rounded-br-lg border-b-2 border-r-2"]
-            .map(position => <span key={position} className={`absolute h-5 w-5 border-[#70ffdf] drop-shadow ${position}`} />)}
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          aria-label="Your camera preview"
+          className="h-full w-full object-cover"
+        />
+        <div
+          ref={frameRef}
+          hidden
+          className="absolute left-0 top-0 transition-[transform,width,height] duration-100"
+        >
+          {[
+            "left-0 top-0 rounded-tl-lg border-l-2 border-t-2",
+            "right-0 top-0 rounded-tr-lg border-r-2 border-t-2",
+            "bottom-0 left-0 rounded-bl-lg border-b-2 border-l-2",
+            "bottom-0 right-0 rounded-br-lg border-b-2 border-r-2",
+          ].map((position) => (
+            <span
+              key={position}
+              className={`absolute h-5 w-5 border-[#70ffdf] drop-shadow ${position}`}
+            />
+          ))}
         </div>
       </div>
-      {error ? <div role="alert" className="relative max-w-xs px-5 text-center text-sm leading-6"><FiVideoOff className="mx-auto mb-3" size={28} />{error}</div>
-        : <span className="absolute right-4 top-4 flex items-center gap-2 rounded-full bg-slate-950/70 px-3 py-2 text-xs font-semibold text-white">
-            <FiMaximize className="text-teal-200" />{status}
-          </span>}
+      {recording && !error && (
+        <span
+          role="status"
+          className="absolute bottom-3 left-3 rounded-full bg-slate-950/80 px-3 py-2 text-xs font-bold text-white"
+        >
+          {recording === "Recording" && (
+            <span className="mr-2 inline-block size-2 rounded-full bg-red-400" />
+          )}
+          {recording}
+          {recording === "Recording" && muted && " · Audio muted"}
+        </span>
+      )}
+      {error ? (
+        <div
+          role="alert"
+          className="relative max-w-xs px-5 text-center text-sm leading-6"
+        >
+          <FiVideoOff className="mx-auto mb-3" size={28} />
+          {error}
+        </div>
+      ) : (
+        <span className="absolute right-4 top-4 flex items-center gap-2 rounded-full bg-slate-950/70 px-3 py-2 text-xs font-semibold text-white">
+          <FiMaximize className="text-teal-200" />
+          {status}
+        </span>
+      )}
     </>
   );
 }

@@ -8,6 +8,8 @@ export function useVoiceTurn(
   onPause: () => void,
   typing: boolean,
   failed: boolean,
+  manual = false,
+  startMuted = false,
 ) {
   const [nudge, setNudge] = useState("");
   const [replays, setReplays] = useState(0);
@@ -15,7 +17,7 @@ export function useVoiceTurn(
   const [finished, setFinished] = useState("");
   const [speaking, setSpeaking] = useState(false);
   const [voiceError, setVoiceError] = useState("");
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(startMuted);
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState("");
   const submit = useEffectEvent(onPause);
@@ -31,13 +33,14 @@ export function useVoiceTurn(
     save(text);
     setPending({ id: question.id, text, delay: final ? 2200 : 4200 });
   });
-  const asking = finished !== turn;
+  const asking = finished !== turn && !typing;
   // Sending belongs to the answer, not to the lifetime of a speech recognizer.
   // Switching to the keyboard, replaying or leaving the room suspends the send.
   const queued =
     !asking &&
     !busy &&
     !typing &&
+    !manual &&
     !failed &&
     pending?.id === question.id &&
     pending.text === answer;
@@ -59,10 +62,10 @@ export function useVoiceTurn(
   }, [queued, pending, muted]);
 
   useEffect(() => {
-    if (asking || muted || busy || answer.trim()) return;
+    if (asking || typing || muted || busy || answer.trim()) return;
     const timer = window.setTimeout(() => setNudge(turn), 13000);
     return () => window.clearTimeout(timer);
-  }, [asking, muted, busy, answer, turn]);
+  }, [asking, typing, muted, busy, answer, turn]);
 
   useEffect(() => {
     if (!asking) return;
@@ -236,7 +239,13 @@ export function useVoiceTurn(
     setVoiceError("");
     setReplays((count) => count + 1);
   }
+  function skipAudio() {
+    setFinished(turn);
+    setSpeaking(false);
+    setListening(false);
+  }
   return {
+    skipAudio,
     queued,
     nudge: nudge === turn,
     asking,

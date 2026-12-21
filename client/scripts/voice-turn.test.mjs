@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { useVoiceTurn } from "../components/interview/useVoiceTurn.ts";
 
 // Simulate recognition, speech playback and clock time around the real React hook.
-function interview(t) {
+function interview(t, { manual = false, keyboard = false } = {}) {
   const dom = new JSDOM("<main></main>");
   const { window } = dom;
   globalThis.window = window;
@@ -53,7 +53,7 @@ function interview(t) {
   function Room() {
     const [id, advance] = useState(1);
     const [answer, set] = useState("");
-    const [typing, type] = useState(false);
+    const [typing, type] = useState(keyboard);
     const [failed, fail] = useState(false);
     const voice = useVoiceTurn(
       { id, question: "Question " + id },
@@ -67,6 +67,7 @@ function interview(t) {
       },
       typing,
       failed,
+      manual,
     );
     api = { ...voice, answer, type, fail };
     return null;
@@ -173,4 +174,23 @@ test("an API failure pauses automatic sending until explicit retry", (t) => {
   room.tick(10000);
   assert.deepEqual(room.submitted, []);
   assert.equal(room.voice.answer, "a draft");
+});
+
+test("manual review keeps speech editable through a long pause and mute", (t) => {
+  const room = interview(t, { manual: true });
+  act(() => room.mic.answer("A draft that is not ready"));
+  room.tick(20000);
+  act(() => room.voice.mute(true));
+  room.tick(60000);
+  assert.equal(room.voice.answer, "A draft that is not ready");
+  assert.equal(room.voice.queued, false);
+  assert.deepEqual(room.submitted, []);
+});
+test("keyboard practice starts without audio, microphone or silence prompts", (t) => {
+  const room = interview(t, { keyboard: true });
+  room.tick(30000);
+  assert.deepEqual(room.spoken, []);
+  assert.deepEqual(room.recorders, []);
+  assert.equal(room.voice.asking, false);
+  assert.equal(room.voice.nudge, false);
 });

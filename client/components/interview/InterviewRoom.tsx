@@ -1,4 +1,4 @@
-import { useState } from "react";
+import type { Settings } from "./Setup";
 import {
   FiSend,
   FiClock,
@@ -13,6 +13,9 @@ import { useVoiceTurn } from "./useVoiceTurn";
 import styles from "./room.module.css";
 
 type RoomProps = {
+  settings: Settings;
+  updateSettings: (value: Settings) => void;
+  onClip: (blob: Blob) => void;
   session: {
     targetRole: string;
     interviewType: string;
@@ -27,10 +30,13 @@ type RoomProps = {
   next: (needsSupport: boolean) => void;
   busy: boolean;
   error: string;
-  end: () => void;
+  end: (muted: boolean) => void;
 };
 
 export default function InterviewRoom({
+  settings,
+  updateSettings,
+  onClip,
   session,
   index,
   time,
@@ -41,9 +47,11 @@ export default function InterviewRoom({
   error,
   end,
 }: RoomProps) {
-  const [video, setVideo] = useState(false);
+  const { video, manual, record } = settings;
   const question = session.questions[index];
-  const [typing, setTyping] = useState(false);
+  const typing = settings.input === "Type";
+  const setTyping = (value: boolean) =>
+    updateSettings({ ...settings, input: value ? "Type" : "Voice" });
 
   const last = index === session.totalQuestions - 1;
   const voice = useVoiceTurn(
@@ -56,9 +64,11 @@ export default function InterviewRoom({
     },
     typing,
     Boolean(error),
+    manual,
+    settings.startMuted,
   );
   function advance() {
-    if (last) return end();
+    if (last) return end(voice.muted);
     next(voice.nudge);
   }
   const state = busy
@@ -80,7 +90,9 @@ export default function InterviewRoom({
             : voice.listening
               ? voice.queued
                 ? "Answer captured · Pause to send"
-                : "Listening"
+                : manual
+                  ? "Listening · Send when ready"
+                  : "Listening"
               : voice.queued
                 ? "Sending your answer…"
                 : "Starting voice input…";
@@ -91,12 +103,21 @@ export default function InterviewRoom({
         <h1 className="truncate font-semibold">
           {session.targetRole} · {session.interviewType}
         </h1>
+        <span className="shrink-0 text-blue-100">
+          Question {index + 1} of {session.totalQuestions}
+        </span>
         <span className="flex items-center gap-2 font-mono-num">
           <FiClock />
           {time}
         </span>
       </header>
-      <div className={styles.stage}>
+      <progress
+        className={styles.progress}
+        aria-label="Question progress"
+        value={index + 1}
+        max={session.totalQuestions}
+      />
+      <div className={styles.stage} data-camera={video}>
         <section aria-label="AI interviewer" className={styles.host}>
           <span className="flex items-center gap-2 text-sm">
             <FiVolume2 /> Interviewer
@@ -128,7 +149,15 @@ export default function InterviewRoom({
           >
             {question.question}
           </h2>
-          {!busy && !voice.asking && (
+          {voice.asking && (
+            <button
+              className="mt-4 text-sm text-indigo-200 underline"
+              onClick={voice.skipAudio}
+            >
+              Answer now
+            </button>
+          )}
+          {!busy && !voice.asking && !typing && (
             <button
               className="mt-4 inline-flex items-center gap-2 text-sm text-indigo-200"
               onClick={voice.replay}
@@ -138,18 +167,21 @@ export default function InterviewRoom({
           )}
           {voice.voiceError && <p role="alert">{voice.voiceError}</p>}
         </section>
-        <section className={styles.video} aria-label="Candidate video">
-          {video ? (
-            <Camera />
-          ) : (
-            <div className="text-center">
-              <FiVideoOff size={34} className="mx-auto mb-3" />
-              Camera off
-            </div>
-          )}
-        </section>
+        {video && (
+          <section className={styles.video} aria-label="Candidate video">
+            <Camera
+              onClip={record ? onClip : undefined}
+              muted={typing || voice.muted || !!error}
+            />
+          </section>
+        )}
       </div>
       <div className="px-4 pt-3 text-center text-sm">
+        {!typing && answer.trim() && (
+          <p className="mx-auto mb-2 max-h-28 max-w-2xl overflow-auto rounded-xl bg-white/10 px-4 py-3 text-left text-base whitespace-pre-wrap">
+            {answer}
+          </p>
+        )}
         <span role="status" className="text-indigo-100">
           {state}
         </span>
@@ -169,7 +201,8 @@ export default function InterviewRoom({
         )}
         {!typing && !busy && !voice.asking && !error && answer.trim() && (
           <button className={styles.send} onClick={advance}>
-            <FiSend /> Send now
+            <FiSend />{" "}
+            {last ? "Finish interview" : manual ? "Send answer" : "Send now"}
           </button>
         )}
         {voice.micError && !voice.queued && (
@@ -222,32 +255,43 @@ export default function InterviewRoom({
       </div>
       <footer className={styles.controls}>
         <div className="flex gap-2">
-          <button
-            className={styles.mute}
-            disabled={busy || !!error}
-            title={voice.muted ? "Unmute" : "Mute"}
-            aria-pressed={voice.muted}
-            onClick={() => {
-              setTyping(false);
-              voice.mute(!voice.muted);
-            }}
-          >
-            {voice.muted ? "Unmute" : "Mute"}
-          </button>
+          {!typing && (
+            <button
+              className={styles.mute}
+              disabled={busy || !!error}
+              title={voice.muted ? "Unmute" : "Mute"}
+              aria-pressed={voice.muted}
+              onClick={() => {
+                setTyping(false);
+                voice.mute(!voice.muted);
+              }}
+            >
+              {voice.muted ? "Unmute" : "Mute"}
+            </button>
+          )}
           <button
             title={video ? "Turn camera off" : "Turn camera on"}
+            aria-label={
+              video
+                ? "Turn camera off"
+                : record
+                  ? "Turn camera and recording on"
+                  : "Turn camera on"
+            }
             aria-pressed={!video}
-            onClick={() => setVideo(!video)}
+            onClick={() => updateSettings({ ...settings, video: !video })}
           >
             {video ? <FiVideo /> : <FiVideoOff />}
           </button>
           <button
             disabled={busy}
             className={styles.end}
-            title="End interview"
-            onClick={end}
+            title={
+              last && answer.trim() ? "Finish interview" : "Pause interview"
+            }
+            onClick={() => end(voice.muted)}
           >
-            <FiPhoneOff />
+            <FiPhoneOff /> {last && answer.trim() ? "Finish" : "Pause"}
           </button>
         </div>
       </footer>

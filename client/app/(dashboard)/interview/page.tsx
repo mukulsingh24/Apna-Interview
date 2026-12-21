@@ -1,18 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import {
-  FiMessageSquare,
-  FiPlay,
-  FiCompass,
-  FiCpu,
-  FiMessageCircle,
-  FiRotateCcw,
-} from "react-icons/fi";
-import { useWorkspace } from "@/components/dashboard/ResumeContext";
+import { useCallback, useEffect, useState } from "react";
+import { FiRotateCcw } from "react-icons/fi";
+import { api } from "@/components/dashboard/api";
 import Review, { type InterviewResult } from "@/components/interview/Review";
 import InterviewRoom from "@/components/interview/InterviewRoom";
-import { auth } from "@/app/firebase/firebase";
+import Setup, { type Settings } from "@/components/interview/Setup";
+import Recordings from "@/components/interview/Recordings";
 
 type InterviewQuestion = {
   id: number;
@@ -28,34 +22,6 @@ type InterviewSession = {
   questions: InterviewQuestion[];
   status: string;
 };
-const roles = [
-  "Frontend Developer",
-  "Backend Developer",
-  "Full-stack Developer",
-  "Data Analyst",
-  "Product Designer",
-  "Software Engineer",
-];
-const modes = [
-  {
-    value: "Technical",
-    label: "Technical",
-    copy: "Systems, debugging, decisions",
-    icon: FiCpu,
-  },
-  {
-    value: "Behavioral",
-    label: "Behavioral",
-    copy: "Stories, ownership, communication",
-    icon: FiMessageCircle,
-  },
-  {
-    value: "Mixed",
-    label: "Mixed",
-    copy: "A realistic blend",
-    icon: FiCompass,
-  },
-] as const;
 
 function formatTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60)
@@ -66,17 +32,8 @@ function formatTime(totalSeconds: number) {
 }
 
 export default function InterviewPage() {
-  const { profile } = useWorkspace();
-  const [targetRole, setTargetRole] = useState(profile.targetRole);
-  const [difficulty, setDifficulty] = useState(
-    ["Student", "Fresher"].includes(profile.experienceLevel)
-      ? "Easy"
-      : "Medium",
-  );
-  const [interviewType, setInterviewType] = useState<
-    "Technical" | "Behavioral" | "Mixed"
-  >("Mixed");
-
+  const [settings, configure] = useState<Settings>();
+  const [clips, setClips] = useState<{ sessionId: number; blob: Blob }[]>([]);
   const [session, setSession] = useState<InterviewSession | null>(null);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [activeQuestion, setActiveQuestion] = useState(0);
@@ -95,145 +52,106 @@ export default function InterviewPage() {
     return () => window.clearInterval(clock);
   }, [session, result, ended]);
 
-  const answeredCount = useMemo(
-    () => Object.values(answers).filter((answer) => answer.trim()).length,
-    [answers],
-  );
+  const answeredCount = Object.values(answers).filter((answer) =>
+    answer.trim(),
+  ).length;
   const currentQuestion = session?.questions[activeQuestion];
+  const sessionId = session?.id;
+  const onClip = useCallback(
+    (blob: Blob) => {
+      if (sessionId) setClips((previous) => [...previous, { sessionId, blob }]);
+    },
+    [sessionId],
+  );
 
-  const startInterview = async () => {
-    if (!targetRole.trim()) {
-      setError("Add the role you want to practice for first.");
-      return;
-    }
-    setLoading(true);
+  async function request(action: () => Promise<void>) {
+    if (loading) return;
     setError("");
+    setLoading(true);
     try {
-      const user = auth.currentUser;
-      if (!user)
-        throw new Error("Please sign in again before starting practice.");
-      const token = await user.getIdToken();
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/interview/start`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            targetRole: targetRole.trim(),
-            difficulty,
-            interviewType,
-          }),
-        },
-      );
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(
-          data.error || data.message || "Could not create an interview.",
-        );
-      setSession(data.session);
-      setAnswers({});
-      setActiveQuestion(0);
-      setElapsed(0);
-    } catch (requestError) {
+      await action();
+    } catch (cause) {
       setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not create an interview.",
+        cause instanceof Error
+          ? cause.message
+          : "Couldn’t reach the interviewer. Please retry.",
       );
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const nextQuestion = async (needsSupport: boolean) => {
-    if (!session || !currentQuestion || loading) return;
-    setLoading(true);
-    setError("");
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/interview/${session.id}/next`,
+  function startInterview(options: Settings) {
+    const { targetRole, difficulty, interviewType, length, context } = options;
+    if (!targetRole.trim()) return setError("Enter a role or skill to start.");
+    void request(async () => {
+      const data = await api<{ session: InterviewSession }>(
+        "interview/start",
         {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer " + token,
-          },
-          body: JSON.stringify({
-            questionId: currentQuestion.id,
-            needsSupport,
-            answer: answers[currentQuestion.id],
-          }),
-          signal: AbortSignal.timeout(20000),
+          targetRole: targetRole.trim(),
+          difficulty,
+          interviewType,
+          length,
+          context,
         },
+        AbortSignal.timeout(30000),
       );
-      const data = await response.json();
-      if (!response.ok || !data.questions?.[activeQuestion + 1])
-        throw new Error(data.message || "Could not load a follow-up.");
+      configure(options);
+      setClips([]);
+      setSession(data.session);
+    });
+  }
+
+  function nextQuestion(needsSupport: boolean) {
+    if (!session || !currentQuestion) return;
+    void request(async () => {
+      const data = await api<{ questions: InterviewQuestion[] }>(
+        `interview/${session.id}/next`,
+        {
+          questionId: currentQuestion.id,
+          needsSupport,
+          answer: answers[currentQuestion.id],
+          context: settings?.context,
+        },
+        AbortSignal.timeout(20000),
+      );
+      if (!data.questions?.[activeQuestion + 1])
+        throw Error("Could not load a follow-up.");
       setSession({ ...session, questions: data.questions });
       setActiveQuestion(activeQuestion + 1);
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not load a follow-up.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+    });
+  }
 
-  const completeInterview = async () => {
-    if (!session) return;
-    if (answeredCount !== session.totalQuestions) {
-      setError("Answer every question before asking for feedback.");
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
-      const user = auth.currentUser;
-      if (!user)
-        throw new Error("Please sign in again before scoring your practice.");
-      const token = await user.getIdToken();
-      const payload = session.questions.map((question) => ({
-        questionId: question.id,
-        question: question.question,
-        answer: answers[question.id]?.trim() || "",
-      }));
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/interview/${session.id}/complete`,
+  function completeInterview() {
+    if (!session || answeredCount !== session.totalQuestions) return;
+    void request(async () => {
+      const data = await api<{ evaluation: InterviewResult }>(
+        `interview/${session.id}/complete`,
         {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ answers: payload }),
+          answers: session.questions.map((q) => ({
+            questionId: q.id,
+            answer: answers[q.id].trim(),
+          })),
+          context: settings?.context,
         },
+        AbortSignal.timeout(60000),
       );
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(
-          data.error || data.message || "Could not score this practice.",
-        );
       setResult(data.evaluation);
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not score this practice.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+    });
+  }
 
   const reset = () => {
     setEnded(false);
+    setClips([]);
+    configure(
+      (previous) =>
+        previous && {
+          ...previous,
+          video: false,
+          record: false,
+          startMuted: false,
+        },
+    );
     setSession(null);
     setResult(null);
     setAnswers({});
@@ -253,6 +171,11 @@ export default function InterviewPage() {
             Practice again
           </button>
         </header>
+        <Recordings
+          clips={clips
+            .filter((c) => c.sessionId === session.id)
+            .map((c) => c.blob)}
+        />
         <Review
           result={result}
           answers={session.questions.map((q) => ({
@@ -263,14 +186,21 @@ export default function InterviewPage() {
         />
       </main>
     );
-  if (session && currentQuestion) {
+  if (session && currentQuestion && settings) {
     const complete = answeredCount === session.totalQuestions;
     if (ended) {
       return (
         <main className="mx-auto my-12 max-w-xl rounded-3xl border border-border bg-white p-7 text-ink">
-          <h1 className="font-display text-2xl font-bold">Interview ended</h1>
+          <h1 className="font-display text-2xl font-bold">
+            {complete ? "Interview finished" : "Interview paused"}
+          </h1>
           <p className="mt-3 text-sm leading-6 text-ink-soft">
-            Camera and microphone are off.
+            Camera and microphone are off.{" "}
+            {complete && loading && "Preparing your feedback…"}
+            {settings.record &&
+              settings.video &&
+              !complete &&
+              " Recording will resume when you rejoin."}
             {!complete &&
               " Resume to finish and get feedback. Your draft stays here until you leave this page."}
           </p>
@@ -315,6 +245,9 @@ export default function InterviewPage() {
     return (
       <InterviewRoom
         session={session}
+        settings={settings}
+        onClip={onClip}
+        updateSettings={configure}
         index={activeQuestion}
         time={formatTime(elapsed)}
         answer={answers[currentQuestion.id] ?? ""}
@@ -330,7 +263,8 @@ export default function InterviewPage() {
         busy={loading}
         error={error}
         next={nextQuestion}
-        end={() => {
+        end={(muted) => {
+          configure({ ...settings, startMuted: muted });
           setEnded(true);
           if (complete) void completeInterview();
         }}
@@ -339,110 +273,11 @@ export default function InterviewPage() {
   }
 
   return (
-    <main className="studio-content px-5 py-9">
-      <header className="banner">
-        <p>
-          <FiMessageSquare />
-          Practice
-        </p>
-        <h1>Meet your interviewer</h1>
-        <span>
-          Speak naturally. Your interviewer uses each answer to choose a
-          follow-up and adjust the difficulty.
-        </span>
-      </header>
-      <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_340px]">
-        <section className="panel p-6 sm:p-8">
-          <h2 className="mb-5 text-xl font-bold">
-            What would you like to practise?
-          </h2>
-          <label>
-            Role or topic
-            <input
-              maxLength={120}
-              value={targetRole}
-              onChange={(e) => setTargetRole(e.target.value)}
-              placeholder="Video editing, React, data structures…"
-            />
-          </label>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {[
-              ...new Set(
-                [profile.targetRole, ...profile.skills, ...roles].filter(
-                  Boolean,
-                ),
-              ),
-            ]
-              .slice(0, 6)
-              .map((role) => (
-                <button
-                  key={role}
-                  className="filter-chip"
-                  aria-pressed={targetRole === role}
-                  onClick={() => setTargetRole(role)}
-                >
-                  {role}
-                </button>
-              ))}
-          </div>
-          <h3 className="mt-7 mb-3 font-bold">Interview style</h3>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {modes.map(({ value, label, icon: Icon, copy }) => (
-              <button
-                className="mode"
-                key={value}
-                aria-pressed={interviewType === value}
-                onClick={() => setInterviewType(value)}
-              >
-                <Icon />
-                <b>{label}</b>
-                <span>{copy}</span>
-              </button>
-            ))}
-          </div>
-          <h3 className="mt-7 mb-3 font-bold">Starting difficulty</h3>
-          <div className="flex flex-wrap gap-2">
-            {["Easy", "Medium", "Hard"].map((d) => (
-              <button
-                key={d}
-                className="filter-chip"
-                aria-pressed={difficulty === d}
-                onClick={() => setDifficulty(d)}
-              >
-                {d}
-              </button>
-            ))}
-          </div>
-          {error && (
-            <p role="alert" className="mt-4 text-red-700">
-              {error}
-            </p>
-          )}
-          <button
-            className="action mt-7"
-            disabled={loading}
-            onClick={startInterview}
-          >
-            <FiPlay />
-            {loading ? "Preparing your interview…" : "Start interview"}
-          </button>
-        </section>
-        <aside className="session-info">
-          <h2 className="text-2xl font-bold">
-            Take your time
-            {profile.fullName ? ", " + profile.fullName.split(" ")[0] : ""}.
-          </h2>
-          <p>
-            Allow voice input and wait for “Listening”. Pause or mute after
-            speaking to send your answer. You can also say “pass” or type
-            instead.
-          </p>
-          <p>
-            Camera is optional. Answer text is saved for your review and may be
-            sent to the AI interviewer.
-          </p>
-        </aside>
-      </div>
-    </main>
+    <Setup
+      initial={settings}
+      start={startInterview}
+      busy={loading}
+      error={error}
+    />
   );
 }
