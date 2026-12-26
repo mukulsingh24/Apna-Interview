@@ -1,120 +1,45 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 export const timePrompt =
-  "Would you like more time to think? Take your time and start when you’re ready.";
+  "Would you like more time to think? Say more time, or I’ll move on in ten seconds.";
+
+type VoiceInput = {
+  stream?: MediaStream;
+  transcribe?: (audio: Blob) => Promise<string>;
+};
 
 export function useVoiceTurn(
   question: { id: number; question: string; acknowledgment?: string },
   answer: string,
   save: (value: string) => void,
   busy: boolean,
-  onPause: () => void,
-  typing: boolean,
+  onPause: (value: string, silent: boolean) => void,
   failed: boolean,
-  speechLanguage = "en-IN",
-  startMuted = false,
+  speechLanguage: string,
+  muted: boolean,
+  input?: VoiceInput,
 ) {
   const [nudge, setNudge] = useState("");
   const [replays, setReplays] = useState(0);
   const turn = question.id + "-" + replays;
   const checkingIn = nudge === turn;
   const playback = checkingIn ? turn + "-time" : turn;
-  const [speechActive, setSpeechActive] = useState(false);
-  const [micReady, setMicReady] = useState("");
   const [finished, setFinished] = useState("");
   const [speaking, setSpeaking] = useState(false);
   const [voiceError, setVoiceError] = useState("");
-  const [muted, setMuted] = useState(startMuted);
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState("");
+  const [queued, setQueued] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [active, setActive] = useState(false);
+  const flush = useRef<(() => Promise<string>) | null>(null);
   const submit = useEffectEvent(onPause);
   const getAnswer = useEffectEvent(() => answer);
-  const [pending, setPending] = useState<{
-    id: number;
-    text: string;
-    delay: number;
-  } | null>(null);
-  const capture = useEffectEvent((value: string, final: boolean) => {
-    const text = value.slice(0, 6000).trim();
-    if (!text) return;
-    const request = text
-      .toLowerCase()
-      .replace(/[.!?,’']/g, "")
-      .trim();
-    if (
-      /^(?:i need |can i have |give me )?(?:a little |some )?more time(?: to think)?(?: please)?$/.test(
-        request,
-      ) ||
-      (checkingIn &&
-        /^(?:yes|yes please|one moment|just a minute)$/.test(request))
-    ) {
-      save("");
-      setPending(null);
-      return final;
-    }
-    save(text);
-    setPending({ id: question.id, text, delay: final ? 2200 : 4200 });
-  });
-  const asking = finished !== playback && !typing;
-  // Sending belongs to the answer, not to the lifetime of a speech recognizer.
-  // Switching to the keyboard, replaying or leaving the room suspends the send.
-  const queued =
-    !asking &&
-    !busy &&
-    !typing &&
-    !failed &&
-    pending?.id === question.id &&
-    pending.text === answer;
-  useEffect(() => {
-    if (!queued || !pending) return;
-    const timer = window.setTimeout(
-      () => {
-        setPending(null);
-        submit();
-      },
-      muted ? 500 : pending.delay,
-    );
-    const cancel = () => window.clearTimeout(timer);
-    window.addEventListener("pagehide", cancel);
-    return () => {
-      cancel();
-      window.removeEventListener("pagehide", cancel);
-    };
-  }, [queued, pending, muted]);
-
-  // Keep the clock across browser no-speech restarts, but never speak over the candidate.
-  useEffect(() => {
-    if (
-      asking ||
-      checkingIn ||
-      micReady !== turn ||
-      speechActive ||
-      typing ||
-      muted ||
-      busy ||
-      failed ||
-      answer.trim()
-    )
-      return;
-    const timer = window.setTimeout(() => setNudge(turn), 10000);
-    const cancel = () => window.clearTimeout(timer);
-    window.addEventListener("pagehide", cancel);
-    return () => {
-      cancel();
-      window.removeEventListener("pagehide", cancel);
-    };
-  }, [
-    asking,
-    checkingIn,
-    micReady,
-    speechActive,
-    typing,
-    muted,
-    busy,
-    failed,
-    answer,
-    turn,
-  ]);
+  const capture = useEffectEvent(save);
+  const stream = input?.stream;
+  const waiting = !!input && !stream;
+  const transcribe = input?.transcribe;
+  const asking = finished !== playback;
 
   useEffect(() => {
     if (!asking) return;
@@ -155,19 +80,24 @@ export function useVoiceTurn(
       if (preferred) speech.voice = preferred;
       speech.lang = preferred?.lang ?? "en-US";
       speech.rate = 0.96;
+      function timedOut() {
+        finish("Playback timed out. Select Replay to try again.");
+        synth.cancel();
+      }
       speech.onstart = () => {
-        if (!closed) setSpeaking(true);
+        if (closed) return;
+        window.clearTimeout(timeout);
+        timeout = window.setTimeout(
+          timedOut,
+          Math.max(30000, speech.text.length * 210),
+        );
+        setSpeaking(true);
       };
       speech.onend = () => finish();
       speech.onerror = () =>
         finish("Audio couldn’t play. Select Replay to try again.");
-      timeout = window.setTimeout(
-        () => {
-          finish("Playback timed out. Select Replay to try again.");
-          synth.cancel();
-        },
-        Math.max(30000, speech.text.length * 210),
-      );
+      // Blocked speech playback can fail without dispatching an error.
+      timeout = window.setTimeout(timedOut, 3500);
       try {
         synth.speak(speech);
       } catch {
@@ -195,115 +125,317 @@ export function useVoiceTurn(
   ]);
 
   useEffect(() => {
-    if (asking || muted || busy || failed || typing) return;
+    if (asking || muted || busy || failed || waiting) return;
     const Recognition =
       window.SpeechRecognition ?? window.webkitSpeechRecognition;
     let closed = false;
+    let processing = false;
     let recognition: SpeechRecognition | undefined;
-    let timer: number;
-    function pause(message: string) {
-      if (closed) return;
-      closed = true;
-      window.clearTimeout(timer);
-      recognition?.abort();
-      setListening(false);
-      setMicError(message);
-      setMuted(true);
+    let retryTimer: number;
+    let silenceTimer: number;
+    let sendTimer: number;
+    let levelTimer: number;
+    let startWatchdog: number;
+    let context: AudioContext | undefined;
+    let recorder: MediaRecorder | undefined;
+    let chunks: Blob[] = [];
+    let recentSpeech = false;
+    let hadAudio = false;
+    let retryCount = 0;
+    let latest = getAnswer().trim();
+    let backup: Promise<string> | undefined;
+
+    function stopInput() {
+      window.clearTimeout(retryTimer);
+      window.clearTimeout(silenceTimer);
+      window.clearTimeout(sendTimer);
+      window.clearTimeout(startWatchdog);
+      window.clearInterval(levelTimer);
+      const mic = recognition;
+      recognition = undefined;
+      mic?.abort();
+      if (context && context.state !== "closed")
+        void context.close().catch(() => {});
     }
-    function listen() {
+
+    function record() {
+      if (!stream || !transcribe || !window.MediaRecorder) return;
+      try {
+        const mimeType = [
+          "audio/webm;codecs=opus",
+          "audio/mp4",
+          "audio/ogg;codecs=opus",
+        ].find((t) => MediaRecorder.isTypeSupported(t));
+        if (!mimeType) return;
+        const audio = new MediaRecorder(stream, {
+          mimeType,
+          audioBitsPerSecond: 32000,
+        });
+        const parts: Blob[] = [];
+        chunks = parts;
+        recorder = audio;
+        audio.ondataavailable = (e) => {
+          if (e.data.size) parts.push(e.data);
+        };
+        audio.start(1000);
+      } catch {
+        recorder = undefined;
+      }
+    }
+
+    function finish(): Promise<string> {
+      if (backup) return backup;
+      processing = true;
+      stopInput();
+      const audio = recorder;
+      recorder = undefined;
+      if (
+        latest ||
+        !hadAudio ||
+        !audio ||
+        audio.state === "inactive" ||
+        !transcribe
+      ) {
+        if (audio && audio.state !== "inactive") audio.stop();
+        return Promise.resolve(latest);
+      }
+      setTranscribing(true);
+      const convert = transcribe;
+      backup = new Promise<Blob>((resolve, reject) => {
+        audio.onstop = () =>
+          resolve(new Blob(chunks, { type: audio.mimeType.split(";")[0] }));
+        audio.onerror = () => reject(Error("Voice capture failed."));
+        audio.stop();
+      }).then((clip) => (clip.size ? convert(clip) : ""));
+      return backup;
+    }
+    flush.current = finish;
+
+    function scheduleSilence(delay = 10000) {
+      window.clearTimeout(silenceTimer);
+      if (latest || hadAudio) return;
+      silenceTimer = window.setTimeout(() => {
+        if (closed || processing || latest || hadAudio) return;
+        if (checkingIn) submit("", true);
+        else setNudge(turn);
+      }, delay);
+    }
+
+    function askAgain(message: string) {
       if (closed) return;
+      setMicError(message);
+      setReplays((n) => n + 1);
+    }
+
+    function queue(delay: number) {
+      window.clearTimeout(sendTimer);
+      if (!latest && !hadAudio) return;
+      setQueued(true);
+      sendTimer = window.setTimeout(async () => {
+        if (closed || processing) return;
+        if (latest) {
+          processing = true;
+          stopInput();
+          submit(latest, false);
+          return;
+        }
+        try {
+          const text = await finish();
+          if (closed) return;
+          if (!text.trim())
+            return askAgain(
+              "I couldn’t hear that clearly. Please repeat your answer.",
+            );
+          if (wantsTime(text, checkingIn))
+            return askAgain("Take your time. I’ll repeat the question.");
+          capture(text);
+          submit(text, false);
+        } catch {
+          askAgain("I couldn’t transcribe that answer. Please try again.");
+        }
+      }, delay);
+    }
+
+    // The silence clock is independent of the browser's recognition connection.
+    // Sound also extends an existing answer so a long sentence isn't cut short.
+    function monitor() {
+      if (!stream || !window.AudioContext) return;
+      try {
+        context = new AudioContext();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 1024;
+        context.createMediaStreamSource(stream).connect(analyser);
+        void context.resume().catch(() => {});
+        const samples = new Float32Array(analyser.fftSize);
+        let floor = 0.003;
+        let loud = 0;
+        levelTimer = window.setInterval(() => {
+          if (!context || context.state !== "running") return;
+          analyser.getFloatTimeDomainData(samples);
+          let total = 0;
+          for (const sample of samples) total += sample * sample;
+          const rms = Math.sqrt(total / samples.length);
+          const above = rms > Math.max(0.014, floor * 2.5);
+          if (!above) floor = floor * 0.98 + rms * 0.02;
+          loud = above ? loud + 1 : 0;
+          if (loud >= 2) {
+            hadAudio = true;
+            recentSpeech = true;
+            setActive(true);
+            window.clearTimeout(silenceTimer);
+            queue(3300);
+          } else if (!above && recentSpeech) {
+            recentSpeech = false;
+            setActive(false);
+          }
+        }, 80);
+      } catch {
+        /* Browser speech events can still track activity. */
+      }
+    }
+
+    function restart(mic: SpeechRecognition, delay: number) {
+      if (closed || processing || recognition !== mic) return;
+      recognition = undefined;
+      window.clearTimeout(startWatchdog);
+      mic.abort();
+      if (!stream) setListening(false);
+      retryTimer = window.setTimeout(listen, delay);
+    }
+
+    function listen() {
+      if (closed || processing) return;
+      setListening(Boolean(stream));
+      setActive(false);
+      setTranscribing(false);
+      setQueued(Boolean(latest || hadAudio));
       if (!Recognition) {
-        pause(
-          "This browser doesn’t support dictation. Use Chrome or type your answer.",
-        );
+        if (!recorder)
+          setMicError(
+            "Voice recognition is unavailable. Use a browser with microphone and audio recording support.",
+          );
         return;
       }
       try {
-        const prefix = getAnswer().trim();
+        const prefix = latest;
         const mic = new Recognition();
         recognition = mic;
         mic.lang = speechLanguage;
         mic.interimResults = true;
         mic.continuous = true;
         mic.onstart = () => {
-          if (!closed && mic === recognition) {
-            setListening(true);
-            setMicReady(turn);
-            setSpeechActive(false);
-          }
+          if (closed || mic !== recognition) return;
+          window.clearTimeout(startWatchdog);
+          setListening(true);
         };
         mic.onspeechstart = () => {
           if (closed || mic !== recognition) return;
-          setSpeechActive(true);
-          // Allow a continuation, but never lose the send if no more results arrive.
-          setPending((p) =>
-            p?.id === question.id ? { ...p, delay: 6500 } : p,
-          );
+          setActive(true);
+          scheduleSilence();
+          queue(6500);
         };
         mic.onspeechend = () => {
           if (closed || mic !== recognition) return;
-          setSpeechActive(false);
-          setPending((p) =>
-            p?.id === question.id ? { ...p, delay: 2200 } : p,
-          );
+          setActive(false);
+          scheduleSilence();
+          queue(3000);
         };
         let ignoredResults = 0;
         mic.onresult = (event) => {
           if (closed || mic !== recognition) return;
           const results = Array.from(event.results).slice(ignoredResults);
-          const words = results
-            .map((result) => result[0].transcript.trim())
-            .filter(Boolean);
-          if (words.length) {
-            const requestedTime = capture(
-              [prefix, ...words].filter(Boolean).join(" "),
-              results.every((result) => result.isFinal),
-            );
-            // Continuous recognition includes prior final results in each event.
-            if (requestedTime) ignoredResults = event.results.length;
+          const text = [
+            prefix,
+            ...results.map((result) => result[0].transcript.trim()),
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .slice(0, 6000);
+          if (!text) return;
+          const final = results.every((result) => result.isFinal);
+          retryCount = 0;
+          setMicError("");
+          if (wantsTime(text, checkingIn)) {
+            latest = "";
+            hadAudio = false;
+            capture("");
+            setQueued(false);
+            window.clearTimeout(sendTimer);
+            if (final) {
+              ignoredResults = event.results.length;
+              if (recorder?.state === "recording") recorder.stop();
+              record();
+            }
+            scheduleSilence(20000);
+            return;
           }
+          latest = text;
+          capture(text);
+          window.clearTimeout(silenceTimer);
+          queue(final ? 3000 : 4800);
         };
         mic.onerror = (event) => {
-          if (closed || mic !== recognition || event.error === "no-speech")
+          if (closed || mic !== recognition) return;
+          if (
+            [
+              "not-allowed",
+              "service-not-allowed",
+              "language-not-supported",
+            ].includes(event.error)
+          ) {
+            recognition = undefined;
+            window.clearTimeout(startWatchdog);
+            if (!recorder)
+              setMicError(
+                "Speech recognition unavailable. Check your microphone permissions.",
+              );
             return;
-          pause(
-            event.error === "not-allowed" ||
-              event.error === "service-not-allowed"
-              ? "Allow microphone access in site settings and unmute, or type your answer."
-              : "Dictation stopped. Unmute to retry or type your answer.",
+          }
+          restart(
+            mic,
+            event.error === "no-speech"
+              ? 350
+              : Math.min(4000, 400 * 2 ** retryCount++),
           );
         };
-        mic.onend = () => {
-          if (closed || mic !== recognition) return;
-          recognition = undefined;
-          setSpeechActive(false);
-          setListening(false);
-          timer = window.setTimeout(listen, 350);
-        };
+        mic.onend = () => restart(mic, 350);
+        startWatchdog = window.setTimeout(() => restart(mic, 350), 5000);
         mic.start();
       } catch {
-        pause("Microphone unavailable. Unmute to retry or type your answer.");
+        recognition = undefined;
+        window.clearTimeout(startWatchdog);
+        retryTimer = window.setTimeout(listen, 1500);
       }
     }
-    timer = window.setTimeout(listen, 250);
+    record();
+    monitor();
+    scheduleSilence();
+    if (latest) queue(3000);
+    retryTimer = window.setTimeout(listen, 250);
     function cancel() {
       closed = true;
-      window.clearTimeout(timer);
-      recognition?.abort();
+      stopInput();
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      if (flush.current === finish) flush.current = null;
     }
     window.addEventListener("pagehide", cancel);
     return () => {
       window.removeEventListener("pagehide", cancel);
       cancel();
     };
-  }, [asking, muted, turn, busy, question.id, typing, failed, speechLanguage]);
+  }, [
+    asking,
+    muted,
+    turn,
+    busy,
+    failed,
+    speechLanguage,
+    stream,
+    waiting,
+    checkingIn,
+    transcribe,
+  ]);
 
-  function mute(value: boolean, keyboard = false) {
-    if (keyboard) setPending(null);
-    setListening(false);
-    setMicError("");
-    setMuted(value);
-  }
   function replay() {
     setListening(false);
     setVoiceError("");
@@ -316,15 +448,30 @@ export function useVoiceTurn(
   }
   return {
     skipAudio,
-    queued,
-    nudge: checkingIn,
+    replay,
     asking,
     speaking,
-    muted,
-    listening: !asking && !muted && !busy && listening,
-    voiceError,
     micError,
-    mute,
-    replay,
+    voiceError,
+    queued: !asking && !busy && queued,
+    active: !asking && !busy && !muted && active,
+    transcribing: !asking && !busy && transcribing,
+    nudge: checkingIn,
+    listening: !asking && !muted && !busy && listening,
+    finish: () => flush.current?.() ?? Promise.resolve(answer),
   };
+}
+
+function wantsTime(value: string, checkingIn: boolean) {
+  const request = value
+    .toLowerCase()
+    .replace(/[.!?,’']/g, "")
+    .trim();
+  return (
+    /^(?:i need |can i have |give me )?(?:a little |some )?more time(?: to think)?(?: please)?$/.test(
+      request,
+    ) ||
+    (checkingIn &&
+      /^(?:yes|yes please|one moment|just a minute)$/.test(request))
+  );
 }

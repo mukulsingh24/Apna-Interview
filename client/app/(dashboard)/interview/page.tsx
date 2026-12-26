@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FiRotateCcw } from "react-icons/fi";
 import { api } from "@/components/dashboard/api";
 import Review, { type InterviewResult } from "@/components/interview/Review";
@@ -43,6 +43,8 @@ export default function InterviewPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [ended, setEnded] = useState(false);
+  const inFlight = useRef<Promise<void> | null>(null);
+  const [missed, setMissed] = useState(false);
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -70,7 +72,6 @@ export default function InterviewPage() {
   );
 
   async function request(action: () => Promise<void>) {
-    if (loading) return;
     setError("");
     setLoading(true);
     try {
@@ -107,17 +108,18 @@ export default function InterviewPage() {
     });
   }
 
-  function submitAnswer() {
-    if (!session || !currentQuestion || !answers[currentQuestion.id]?.trim())
+  function submitAnswer(value: string, silent = false) {
+    if (!session || !currentQuestion || loading || (!value.trim() && !silent))
       return;
     if (activeQuestion + 1 === session.totalQuestions)
-      return completeInterview();
-    void request(async () => {
+      return completeInterview(Promise.resolve(value));
+    inFlight.current = request(async () => {
       const data = await api<{ questions: InterviewQuestion[] }>(
         `interview/${session.id}/next`,
         {
           questionId: currentQuestion.id,
-          answer: answers[currentQuestion.id],
+          answer: value,
+          silent,
           context: settings?.context,
         },
         AbortSignal.timeout(35000),
@@ -129,38 +131,51 @@ export default function InterviewPage() {
     });
   }
 
-  function completeInterview() {
-    if (!session || loading) return;
-    if (!responses.length) return reset();
+  function completeInterview(finalAnswer?: Promise<string>) {
+    if (!session || !currentQuestion) return;
     setEnded(true);
-    void request(async () => {
-      const data = await api<{ evaluation: InterviewResult }>(
-        `interview/${session.id}/complete`,
-        {
-          answers: responses.map(({ questionId, answer }) => ({
-            questionId,
-            answer,
-          })),
-          context: settings?.context,
-        },
-        AbortSignal.timeout(60000),
-      );
-      setResult(data.evaluation);
-    });
+    setLoading(true);
+    setError("");
+    // Unmount the camera immediately, then drain the current voice turn and
+    // any in-flight grade before asking the server for the review.
+    void (async () => {
+      let last = "";
+      try {
+        last = (await finalAnswer)?.trim() ?? "";
+      } catch {
+        setMissed(true);
+      }
+      await inFlight.current;
+      const collected = responses.map(({ questionId, answer }) => ({
+        questionId,
+        answer,
+      }));
+      if (last && !collected.some((a) => a.questionId === currentQuestion.id)) {
+        collected.push({ questionId: currentQuestion.id, answer: last });
+        setAnswers((previous) => ({ ...previous, [currentQuestion.id]: last }));
+      }
+      if (!collected.length) {
+        setLoading(false);
+        setError("");
+        return;
+      }
+      await request(async () => {
+        const data = await api<{ evaluation: InterviewResult }>(
+          `interview/${session.id}/complete`,
+          { answers: collected, context: settings?.context },
+          AbortSignal.timeout(60000),
+        );
+        setResult(data.evaluation);
+      });
+    })();
   }
 
   const reset = () => {
     setEnded(false);
     setClips([]);
-    configure(
-      (previous) =>
-        previous && {
-          ...previous,
-          video: false,
-          record: false,
-          startMuted: false,
-        },
-    );
+    inFlight.current = null;
+    setMissed(false);
+    configure((previous) => previous && { ...previous, video: true });
     setSession(null);
     setResult(null);
     setAnswers({});
@@ -188,6 +203,12 @@ export default function InterviewPage() {
             .filter((c) => c.sessionId === session.id)
             .map((c) => c.blob)}
         />
+        {missed && (
+          <p role="alert" className="mb-4">
+            The last answer couldn’t be transcribed. Only captured answers are
+            scored.
+          </p>
+        )}
         <Review result={result} answers={responses} />
       </main>
     );
@@ -199,9 +220,25 @@ export default function InterviewPage() {
             {loading ? "Preparing your feedback…" : "Interview ended"}
           </h1>
           <p className="mt-3 text-sm leading-6 text-ink-soft" role="status">
-            Camera and microphone are off. Your review covers {responses.length}{" "}
-            of {session.totalQuestions} questions.
+            Camera and microphone are off.{" "}
+            {loading
+              ? "Checking your recorded answers…"
+              : !responses.length
+                ? "No spoken answers could be transcribed, so there’s no score. Check your microphone and connection before trying again."
+                : responses.length + " answers captured."}
           </p>
+          {!loading && (
+            <Recordings
+              clips={clips
+                .filter((c) => c.sessionId === session.id)
+                .map((c) => c.blob)}
+            />
+          )}
+          {!loading && !responses.length && (
+            <button className="action mt-4" onClick={reset}>
+              Start another interview
+            </button>
+          )}
           {error && (
             <>
               <p role="alert" className="mt-4 text-sm text-red-700">
@@ -210,7 +247,7 @@ export default function InterviewPage() {
               <button
                 className="action mt-4"
                 disabled={loading}
-                onClick={completeInterview}
+                onClick={() => completeInterview()}
               >
                 Retry scoring
               </button>
@@ -228,15 +265,12 @@ export default function InterviewPage() {
         index={activeQuestion}
         time={formatTime(elapsed)}
         answer={answers[currentQuestion.id] ?? ""}
-        save={(value) => {
-          setAnswers((previous) => {
-            if (value === previous[currentQuestion.id]) return previous;
-            const updated = { ...previous, [currentQuestion.id]: value };
-            for (const later of session.questions.slice(activeQuestion + 1))
-              delete updated[later.id];
-            return updated;
-          });
-        }}
+        save={(value) =>
+          setAnswers((previous) => ({
+            ...previous,
+            [currentQuestion.id]: value,
+          }))
+        }
         busy={loading}
         error={error}
         submit={submitAnswer}

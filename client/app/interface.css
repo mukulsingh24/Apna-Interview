@@ -389,9 +389,7 @@ main.studio-content {
 }
 .workspace
   main
-  :is(input:not([type="checkbox"], [type="file"]), select, textarea):not(
-    [aria-label="Typed answer"]
-  ) {
+  :is(input:not([type="checkbox"], [type="file"]), select, textarea) {
   min-width: 0;
   border-radius: 12px;
 }

@@ -5,7 +5,6 @@ import {
   FiCheckCircle,
   FiClock,
   FiCpu,
-  FiEdit3,
   FiLayers,
   FiPlay,
   FiVideo,
@@ -48,7 +47,6 @@ const templates = {
   ],
 } as const;
 const groups = ["Roles", "Companies", "Skills"] as const;
-const inputs = ["Voice", "Type"] as const;
 export type Settings = {
   targetRole: string;
   difficulty: string;
@@ -60,11 +58,8 @@ export type Settings = {
     jobDescription: string;
     resume: string;
   };
-  input: (typeof inputs)[number];
   speechLanguage: string;
-  startMuted?: boolean;
   video: boolean;
-  record: boolean;
 };
 
 export default function Setup({
@@ -90,10 +85,8 @@ export default function Setup({
       interviewType: "Mixed",
       length: "full",
       context: { company: "", focus: "", jobDescription: "", resume: "" },
-      input: "Voice",
       speechLanguage: "en-IN",
-      video: false,
-      record: false,
+      video: true,
     },
   );
   const {
@@ -102,10 +95,7 @@ export default function Setup({
     interviewType,
     length,
     context,
-    input,
     speechLanguage,
-    video,
-    record,
   } = settings;
   const update = (patch: Partial<Settings>) =>
     set((prev) => ({ ...prev, ...patch }));
@@ -347,71 +337,28 @@ export default function Setup({
                 ))}
               </div>
             </div>
-            <div>
-              <h3 className="mb-2 font-bold">Answer by</h3>
-              <div className="flex gap-2">
-                {inputs.map((x) => (
-                  <button
-                    key={x}
-                    className="filter-chip flex flex-1 items-center justify-center gap-2"
-                    aria-pressed={input === x}
-                    onClick={() =>
-                      update({ input: x, record: x === "Voice" && record })
-                    }
-                  >
-                    {x === "Voice" ? <FiPlay /> : <FiEdit3 />}
-                    {x}
-                  </button>
-                ))}
-              </div>
-            </div>
             <div className="grid gap-3">
-              {input === "Voice" && (
-                <label className="font-semibold">
-                  Speech recognition
-                  <select
-                    className="mt-2 block w-full rounded-xl border border-border bg-slate-50 p-3 font-normal"
-                    value={speechLanguage}
-                    onChange={(e) => update({ speechLanguage: e.target.value })}
-                  >
-                    <option value="en-IN">English (India)</option>
-                    <option value="en-US">English (US)</option>
-                    <option value="hi-IN">Hindi (India)</option>
-                  </select>
-                </label>
-              )}
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={video}
-                  onChange={(e) => {
-                    update({ video: e.target.checked, record: false });
-                  }}
-                />
-                Preview and use camera
+              <label className="font-semibold">
+                Speech recognition
+                <select
+                  className="mt-2 block w-full rounded-xl border border-border bg-slate-50 p-3 font-normal"
+                  value={speechLanguage}
+                  onChange={(e) => update({ speechLanguage: e.target.value })}
+                >
+                  <option value="en-IN">English (India)</option>
+                  <option value="en-US">English (US)</option>
+                  <option value="hi-IN">Hindi (India)</option>
+                </select>
               </label>
-              {video && (
-                <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl bg-slate-900 text-white">
-                  <Camera />
-                </div>
-              )}
-              {input === "Voice" && video && (
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={record}
-                    onChange={(e) => update({ record: e.target.checked })}
-                  />
-                  Record my camera and voice
-                </label>
-              )}
-              {record && (
-                <p className="text-xs leading-5 text-ink-soft">
-                  Recording starts in the interview. Clips stay in this tab for
-                  review and download. Each clip ends at 100 MB or when you turn
-                  the camera off.
-                </p>
-              )}
+              <h3 className="font-bold">Camera preview</h3>
+              <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl bg-slate-900 text-white">
+                <Camera />
+              </div>
+              <p className="text-xs leading-5 text-ink-soft">
+                Camera and voice recording starts when you join. Video clips
+                stay in this tab. Turn off the camera during the call to stop
+                the recording. Each clip is limited to 100 MB.
+              </p>
             </div>
             <section className="border-t border-border pt-4">
               <h3 className="font-bold">Before you start</h3>
@@ -424,13 +371,11 @@ export default function Setup({
                   Silence notifications and answer on your own, without outside
                   help or prepared scripts.
                 </li>
-                {input === "Voice" && (
-                  <li>
-                    Check your microphone. Pause to send your answer. After 10
-                    seconds of silence, Interview AI will ask if you need more
-                    time.
-                  </li>
-                )}
+                <li>
+                  Check your microphone. Pause to send your answer. After 10
+                  seconds of silence, Interview AI will ask if you need more
+                  time. After another 10 seconds of silence, it moves on.
+                </li>
               </ul>
             </section>
             <div>
@@ -439,20 +384,20 @@ export default function Setup({
                   {error}
                 </p>
               )}
+              <p className="mb-3 text-xs leading-5 text-ink-soft">
+                Answers are saved as text. Your browser may process speech
+                online. If dictation misses an answer, its audio goes to Gemini
+                for transcription. Interview AI uses your answers and the
+                details you add to give feedback.
+              </p>
               <button
                 className="action w-full justify-center"
                 disabled={busy}
                 onClick={() => start(settings)}
               >
                 <FiPlay />
-                {busy ? "Preparing interview…" : "Start interview"}
+                {busy ? "Preparing interview…" : "Start & record interview"}
               </button>
-              <p className="mt-3 text-xs leading-5 text-ink-soft">
-                Questions are in English. Your answers are saved as text.
-                Answers and details you add may be sent to the AI interviewer.
-                {input === "Voice" &&
-                  " Your browser may process dictation online."}
-              </p>
             </div>
           </div>
         </aside>

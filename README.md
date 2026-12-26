@@ -27,7 +27,8 @@ Next.js on Vercel
 - Explainable ATS scoring with section, contact, skill, evidence, action-verb, and measurable-result checks.
 - Resume-to-job matching with matched/missing skills, role terms, and concrete recommendations.
 - Technical, behavioral, HR and mixed interviews. Each answer is graded before the follow-up. Ending early saves a review of the answered questions only.
-- Voice mode checks in after ten seconds of silence. Browser dictation uses the selected recognition language. Questions remain in English.
+- Interviews use spoken answers only. A ten-second silence triggers a spoken check-in. A further ten seconds without a response skips the question without scoring it. Saying “more time” extends the wait.
+- The setup screen previews the camera. Joining starts local camera and microphone recording where supported. Browser dictation uses the selected language. If it returns no transcript despite voice activity, the current answer's audio alone is sent to Gemini for transcription. The API stores text, not media. Camera clips stay in the tab.
 - The six company presets use curated opening prompts adapted from public guidance or candidate accounts, linked in the room and review. Other companies use the supplied context. No live scraping is required.
 - Firebase email/password and Google authentication.
 - User-isolated profile, resume, job-match, and interview history.

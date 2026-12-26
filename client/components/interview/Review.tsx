@@ -134,7 +134,7 @@ export default function Review({
             </a>
           ))}
         </div>
-        {answers.map((a, i) => {
+        {answers.map((a) => {
           const f = result.questionFeedback?.find(
             (entry) => entry.questionId === a.questionId,
           );
@@ -146,7 +146,7 @@ export default function Review({
             >
               <div className="flex justify-between gap-5">
                 <h3 className="font-bold">
-                  {i + 1}. {a.question}
+                  {a.questionId}. {a.question}
                 </h3>
                 {f && (
                   <strong className="text-primary-dark">{f.score * 10}%</strong>

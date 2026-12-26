@@ -568,3 +568,113 @@ test("grade before each follow-up, reuse saved grades and score only three answe
   assert.equal(calls.length, 6);
   assert.match(result.session.answers[0].source.url, /reddit/);
 });
+
+test("a silent turn advances without entering the score and a final spoken draft is included", async (t) => {
+  process.env.DATABASE_URL = "postgresql://localhost:1/test";
+  process.env.GROQ_API_KEY = process.env.GEMINI_API_KEY = "";
+  const { default: db } = await import("../dist/src/config/prisma.js");
+  const { advanceInterview, completeInterview, transcribeInterviewAnswer } =
+    await import("../dist/src/controllers/interview.controller.js");
+  const table = db.interviewSession;
+  const original = {
+    findFirst: table.findFirst,
+    updateMany: table.updateMany,
+    update: table.update,
+  };
+  t.after(() => {
+    Object.assign(table, original);
+    process.env.GEMINI_API_KEY = "";
+  });
+  const session = {
+    id: 3,
+    status: "IN_PROGRESS",
+    targetRole: "Developer",
+    interviewType: "HR",
+    difficulty: "Medium",
+    totalQuestions: 10,
+    questions: [{ id: 1, question: "What makes you a good fit?" }],
+    answers: [],
+  };
+  table.findFirst = async ({ where }) =>
+    where.firebaseUid === "u" ? session : null;
+  table.updateMany = async ({ data }) => {
+    Object.assign(session, data);
+    return { count: 1 };
+  };
+  table.update = async ({ data }) => Object.assign(session, data);
+  const run = (handler, body, uid = "u", type = "audio/webm") =>
+    handler(
+      {
+        body,
+        params: { id: "3", questionId: "2" },
+        headers: { "content-type": type },
+        user: { uid },
+      },
+      {
+        status(code) {
+          this.code = code;
+          return this;
+        },
+        json(data) {
+          return { code: this.code ?? 200, ...data };
+        },
+      },
+    );
+  assert.equal(
+    (await run(advanceInterview, { questionId: 1, answer: "" })).code,
+    400,
+  );
+  const next = await run(advanceInterview, {
+    questionId: 1,
+    answer: "",
+    silent: true,
+  });
+  assert.equal(next.code, 200);
+  assert.equal(next.questions[1].id, 2);
+  const audio = Buffer.from("sample-audio");
+  process.env.GEMINI_API_KEY = "mock";
+  const calls = t.mock.method(globalThis, "fetch", async (_, options) => {
+    const data = JSON.parse(options.body).contents[0].parts[0].inlineData;
+    assert.deepEqual(data, {
+      data: audio.toString("base64"),
+      mimeType: "audio/webm",
+    });
+    return Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  transcript: "Yes, I can relocate within two weeks.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  });
+  assert.equal(
+    (await run(transcribeInterviewAnswer, audio, "another")).code,
+    409,
+  );
+  assert.equal(
+    (await run(transcribeInterviewAnswer, audio, "u", "video/webm")).code,
+    400,
+  );
+  const recovered = await run(transcribeInterviewAnswer, audio);
+  assert.equal(recovered.transcript, "Yes, I can relocate within two weeks.");
+  assert.equal(calls.mock.callCount(), 1);
+  process.env.GEMINI_API_KEY = "";
+  const done = await run(completeInterview, {
+    answers: [{ questionId: 2, answer: recovered.transcript }],
+  });
+  assert.equal(done.code, 200);
+  assert.equal(done.session.answers.length, 1);
+  assert.equal(done.evaluation.questionFeedback[0].questionId, 2);
+  assert.equal(
+    done.evaluation.overallScore,
+    done.evaluation.questionFeedback[0].score * 10,
+  );
+});

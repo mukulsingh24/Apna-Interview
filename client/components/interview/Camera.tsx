@@ -1,26 +1,22 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FiMaximize, FiVideoOff } from "react-icons/fi";
 import type { FaceDetector } from "@mediapipe/tasks-vision";
 
 export default function Camera({
   onClip,
   muted = false,
+  microphone,
 }: {
   onClip?: (blob: Blob) => void;
   muted?: boolean;
+  microphone?: MediaStream;
 }) {
   const [recording, setRecording] = useState("");
-  const audioRef = useRef<MediaStreamTrack | undefined>(undefined);
-  const syncAudio = useEffectEvent(() => {
-    if (audioRef.current) audioRef.current.enabled = !muted;
-  });
-  useEffect(() => {
-    syncAudio();
-  }, [muted]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("Waiting for camera permission");
   const [error, setError] = useState("");
+  const [attempt, retry] = useState(0);
 
   useEffect(() => {
     const video = videoRef.current!;
@@ -36,8 +32,7 @@ export default function Camera({
       disposed = true;
       window.clearInterval(timer);
       if (recorder && recorder.state !== "inactive") recorder.stop();
-      audioRef.current = undefined;
-      stream?.getTracks().forEach((track) => track.stop());
+      stream?.getVideoTracks().forEach((track) => track.stop());
       video.srcObject = null;
       detector?.close();
       detector = undefined;
@@ -91,7 +86,7 @@ export default function Camera({
             width: { ideal: 960 },
             height: { ideal: 720 },
           },
-          audio: !!onClip,
+          audio: false,
         });
         if (disposed) {
           media.getTracks().forEach((track) => track.stop());
@@ -101,7 +96,7 @@ export default function Camera({
         media.getVideoTracks()[0].onended = () => {
           if (disposed) return;
           release();
-          setError("Camera disconnected. Turn video off and on to retry.");
+          setError("Camera disconnected. Check your connection and retry.");
         };
         video.srcObject = stream;
         await video.play();
@@ -110,21 +105,25 @@ export default function Camera({
         release();
         setError(
           cause instanceof DOMException && cause.name === "NotAllowedError"
-            ? "Allow camera access in site settings, then turn video off and on."
-            : "Camera unavailable. Check your device, then turn video off and on.",
+            ? "Allow camera access in site settings and retry."
+            : "Camera unavailable. Check your device and retry.",
         );
         return;
       }
       if (disposed) return;
-      if (onClip) {
-        audioRef.current = stream.getAudioTracks()[0];
-        syncAudio();
+      if (onClip && microphone) {
         try {
           const chunks: Blob[] = [];
           let size = 0;
-          const capture = new MediaRecorder(stream, {
-            videoBitsPerSecond: 800000,
-          });
+          const capture = new MediaRecorder(
+            new MediaStream([
+              ...stream.getVideoTracks(),
+              ...microphone.getAudioTracks(),
+            ]),
+            {
+              videoBitsPerSecond: 800000,
+            },
+          );
           recorder = capture;
           capture.ondataavailable = (event) => {
             if (!event.data.size) return;
@@ -139,8 +138,6 @@ export default function Camera({
             if (!disposed) setRecording("Recording interrupted");
           };
           capture.onstop = () => {
-            if (!disposed)
-              stream?.getAudioTracks().forEach((track) => track.stop());
             if (chunks.length)
               onClip(
                 new Blob(chunks, { type: chunks[0].type || capture.mimeType }),
@@ -149,14 +146,14 @@ export default function Camera({
           capture.start(2000);
           setRecording("Recording");
         } catch {
-          stream.getAudioTracks().forEach((track) => track.stop());
           setRecording("Recording unavailable");
         }
       }
       setStatus("Starting face tracking");
       try {
-        const { FaceDetector, FilesetResolver } =
-          await import("@mediapipe/tasks-vision");
+        const { FaceDetector, FilesetResolver } = await import(
+          "@mediapipe/tasks-vision"
+        );
         const files = await FilesetResolver.forVisionTasks("/vision");
         if (disposed) return;
         const model = await FaceDetector.createFromOptions(files, {
@@ -178,7 +175,7 @@ export default function Camera({
       window.removeEventListener("pagehide", release);
       release();
     };
-  }, [onClip]);
+  }, [onClip, microphone, attempt]);
 
   return (
     <>
@@ -228,6 +225,17 @@ export default function Camera({
         >
           <FiVideoOff className="mx-auto mb-3" size={28} />
           {error}
+          <button
+            className="mx-auto mt-2 block underline"
+            onClick={() => {
+              setError("");
+              setRecording("");
+              setStatus("Waiting for camera permission");
+              retry((n) => n + 1);
+            }}
+          >
+            Retry camera
+          </button>
         </div>
       ) : (
         <span className="absolute right-4 top-4 flex items-center gap-2 rounded-full bg-slate-950/70 px-3 py-2 text-xs font-semibold text-white">

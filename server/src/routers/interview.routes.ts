@@ -4,28 +4,24 @@ import {
   startInterview,
   completeInterview,
   advanceInterview,
-  getInterviewHistory
+  transcribeInterviewAnswer,
+  getInterviewHistory,
 } from "../controllers/interview.controller.js";
 const router = express.Router();
 
+router.post("/start", verifyFirebaseToken, startInterview);
+
 router.post(
-  "/start",
+  "/:id/voice/:questionId",
   verifyFirebaseToken,
-  startInterview,
+  express.raw({ type: ["audio/webm", "audio/mp4", "audio/ogg"], limit: "3mb" }),
+  transcribeInterviewAnswer,
 );
 
 router.post("/:id/next", verifyFirebaseToken, advanceInterview);
 
-router.post(
-  "/:id/complete",
-  verifyFirebaseToken,
-  completeInterview,
-);
+router.post("/:id/complete", verifyFirebaseToken, completeInterview);
 
-router.get(
-  "/history",
-  verifyFirebaseToken,
-  getInterviewHistory,
-);
+router.get("/history", verifyFirebaseToken, getInterviewHistory);
 
 export default router;

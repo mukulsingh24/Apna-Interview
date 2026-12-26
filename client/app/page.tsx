@@ -168,7 +168,7 @@ export default function Home() {
             {[
               [
                 "Do I need a camera?",
-                "You can turn video off. Use a microphone for spoken answers or choose Type instead.",
+                "Interviews use spoken answers, so you’ll need a microphone. Camera preview and local recording are on by default. You can turn video off during the call.",
               ],
               [
                 "How is my resume checked?",

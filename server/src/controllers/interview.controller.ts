@@ -10,6 +10,7 @@ import {
   reviewGrades,
   type GradedAnswer,
   nextInterviewQuestion,
+  transcribeAnswer,
 } from "../services/api.service.js";
 
 export const startInterview = async (req: AuthRequest, res: Response) => {
@@ -117,17 +118,64 @@ async function gradeAnswer(
   };
 }
 
+export const transcribeInterviewAnswer = async (
+  req: AuthRequest,
+  res: Response,
+) => {
+  if (!req.user) return res.sendStatus(401);
+  const id = Number(req.params.id);
+  const questionId = Number(req.params.questionId);
+  const type = req.headers["content-type"]?.split(";")[0].toLowerCase();
+  if (
+    !Number.isSafeInteger(id) ||
+    id < 1 ||
+    !Number.isSafeInteger(questionId) ||
+    questionId < 1 ||
+    !type ||
+    !["audio/webm", "audio/mp4", "audio/ogg"].includes(type) ||
+    !Buffer.isBuffer(req.body) ||
+    !req.body.length
+  )
+    return res.status(400).json({ message: "Invalid voice recording." });
+  try {
+    const session = await prisma.interviewSession.findFirst({
+      where: { id, firebaseUid: req.user.uid, status: "IN_PROGRESS" },
+      select: { questions: true },
+    });
+    if (
+      !session ||
+      !Array.isArray(session.questions) ||
+      session.questions.length !== questionId
+    )
+      return res
+        .status(409)
+        .json({ message: "This question is no longer active." });
+    const transcript = await transcribeAnswer(
+      req.body,
+      type === "audio/mp4" ? "audio/m4a" : type,
+    );
+    return res.json({ transcript });
+  } catch {
+    return res
+      .status(503)
+      .json({
+        message: "Voice transcription is unavailable. Please try again.",
+      });
+  }
+};
+
 export const advanceInterview = async (req: AuthRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ message: "Unauthorized." });
   const id = Number(req.params.id);
   const { questionId, answer } = req.body ?? {};
+  const silent = req.body?.silent === true && answer === "";
   if (
     !Number.isSafeInteger(id) ||
     id <= 0 ||
     !Number.isInteger(questionId) ||
     questionId < 1 ||
     typeof answer !== "string" ||
-    !answer.trim() ||
+    (!silent && !answer.trim()) ||
     answer.length > 6000
   ) {
     return res
@@ -164,7 +212,9 @@ export const advanceInterview = async (req: AuthRequest, res: Response) => {
         .status(409)
         .json({ message: "This answer has already been evaluated." });
     const context = interviewContext(req.body.context);
-    const entry = await gradeAnswer(session, current, answer, context);
+    const entry: GradedAnswer = silent
+      ? { questionId, question: current.question, answer: "" }
+      : await gradeAnswer(session, current, answer, context);
     const transcript = [...answers, entry];
     const level = current.difficulty ?? session.difficulty;
     const next = await nextInterviewQuestion(
@@ -174,7 +224,7 @@ export const advanceInterview = async (req: AuthRequest, res: Response) => {
       transcript.map(({ questionId, question, answer }) => ({
         questionId,
         question,
-        answer,
+        answer: answer || "pass",
       })),
       false,
       context,
@@ -182,7 +232,13 @@ export const advanceInterview = async (req: AuthRequest, res: Response) => {
     );
     const updated = [
       ...questions.slice(0, questionId),
-      { ...next, difficulty: nextLevel(level, gradeStep(entry.grade)) },
+      {
+        ...next,
+        ...(silent && { acknowledgment: "Let’s move on to another question." }),
+        difficulty: entry.grade
+          ? nextLevel(level, gradeStep(entry.grade))
+          : level,
+      },
     ];
     const result = await prisma.interviewSession.updateMany({
       where: {
@@ -268,9 +324,10 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
       });
     }
 
-    // Only accept a contiguous prefix. An unanswered displayed question contributes nothing.
+    // Skipped turns are server-recorded. Only actual answers belong in the review.
     const questions = session.questions as TurnQuestion[];
-    const previous = (session.answers ?? []) as GradedAnswer[];
+    const turns = (session.answers ?? []) as GradedAnswer[];
+    const previous = turns.filter((t) => t.answer);
     if (
       !answers.length ||
       answers.length > session.totalQuestions ||
@@ -278,21 +335,19 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
       answers.length > previous.length + 1 ||
       !answers.every(
         (entry, i) =>
-          entry?.questionId === i + 1 &&
-          questions[i]?.id === i + 1 &&
+          entry?.questionId === (previous[i]?.questionId ?? turns.length + 1) &&
+          questions[entry.questionId - 1]?.id === entry.questionId &&
           typeof entry.answer === "string" &&
           entry.answer.trim() &&
           entry.answer.length <= 6000 &&
           (!previous[i] || previous[i].answer === entry.answer.trim()),
       )
     ) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message:
-            "Send the answers in order, including all previously evaluated answers.",
-        });
+      return res.status(400).json({
+        success: false,
+        message:
+          "Send the answers in order, including all previously evaluated answers.",
+      });
     }
 
     const graded = [...previous];
@@ -300,7 +355,12 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
     if (answers.length > previous.length) {
       const i = previous.length;
       graded.push(
-        await gradeAnswer(session, questions[i], answers[i].answer, context),
+        await gradeAnswer(
+          session,
+          questions[turns.length],
+          answers[i].answer,
+          context,
+        ),
       );
     }
     // Sessions started before per-turn grading may still have ungraded answers.

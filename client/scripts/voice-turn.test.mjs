@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { useVoiceTurn } from "../components/interview/useVoiceTurn.ts";
 
 // Simulate recognition, speech playback and clock time around the real React hook.
-function interview(t, { language = "en-IN", keyboard = false } = {}) {
+function interview(t, { language = "en-IN", input } = {}) {
   const dom = new JSDOM("<main></main>");
   const { window } = dom;
   globalThis.window = window;
@@ -49,27 +49,71 @@ function interview(t, { language = "en-IN", keyboard = false } = {}) {
       this.onresult({ results: [{ 0: { transcript: text }, isFinal: final }] });
     }
   };
+  if (input?.stream) {
+    window.setInterval = (callback) => {
+      input.measure = callback;
+      return 1;
+    };
+    window.clearInterval = () => {};
+    window.AudioContext = globalThis.AudioContext = class {
+      state = "running";
+      resume() {
+        return Promise.resolve();
+      }
+      close() {
+        this.state = "closed";
+        return Promise.resolve();
+      }
+      createAnalyser() {
+        return {
+          getFloatTimeDomainData: (frame) => frame.fill(input.loud ? 0.1 : 0),
+        };
+      }
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+    };
+    window.MediaRecorder = globalThis.MediaRecorder = class {
+      static isTypeSupported() {
+        return true;
+      }
+      mimeType = "audio/webm;codecs=opus";
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable({ data: new Blob(["mock voice"]) });
+        this.onstop?.();
+      }
+    };
+    t.after(() => {
+      delete globalThis.AudioContext;
+      delete globalThis.MediaRecorder;
+    });
+  }
   let api;
   function Room() {
     const [id, advance] = useState(1);
     const [answer, set] = useState("");
-    const [typing, type] = useState(keyboard);
+    const [muted, mute] = useState(false);
     const [failed, fail] = useState(false);
     const voice = useVoiceTurn(
       { id, question: "Question " + id },
       answer,
       set,
       false,
-      () => {
-        submitted.push(answer);
+      (value, silent) => {
+        submitted.push(silent ? null : value);
         set("");
         advance(id + 1);
       },
-      typing,
       failed,
       language,
+      muted,
+      input,
     );
-    api = { ...voice, answer, type, fail };
+    api = { ...voice, answer, muted, mute, fail };
     return null;
   }
   const root = createRoot(window.document.querySelector("main"));
@@ -98,26 +142,22 @@ function interview(t, { language = "en-IN", keyboard = false } = {}) {
   };
 }
 
-test("captured answer followed by mute sends once, speaks again and stays muted", (t) => {
+test("manual mute pauses submission and unmuting resumes the draft", (t) => {
   const room = interview(t);
   act(() => room.mic.answer("I would inspect the container"));
   act(() => room.voice.mute(true));
-  assert.ok(room.voice.queued);
-  room.tick(500);
-  room.tick(100);
   room.tick(30000);
-  assert.deepEqual(room.submitted, ["I would inspect the container"]);
-  assert.deepEqual(room.spoken, ["Question 1", "Question 2"]);
-  assert.equal(room.recorders.length, 1);
+  assert.deepEqual(room.submitted, []);
   assert.equal(room.voice.muted, true);
   act(() => room.voice.mute(false));
   room.tick(250);
   assert.equal(room.voice.listening, true);
-  act(() => room.mic.answer("I would check display flex"));
-  room.tick(2200);
+  room.tick(3000);
   room.tick(100);
-  assert.deepEqual(room.spoken, ["Question 1", "Question 2", "Question 3"]);
+  assert.deepEqual(room.submitted, ["I would inspect the container"]);
+  assert.deepEqual(room.spoken, ["Question 1", "Question 2"]);
 });
+
 test("a mute with no answer never submits a blank response", (t) => {
   const room = interview(t);
   act(() => room.voice.mute(true));
@@ -139,23 +179,17 @@ test("interim words survive recognition ending, restarts and a late speech event
   room.tick(6500);
   assert.deepEqual(room.submitted, ["Inspect the layout"]);
 });
-test("typing cancels a pending send and preserves the captured draft", (t) => {
+test("transient recognition failures reconnect, preserve speech and never mute", (t) => {
   const room = interview(t);
-  act(() => room.mic.answer("my draft"));
-  act(() => {
-    room.voice.mute(true, true);
-    room.voice.type(true);
-  });
-  room.tick(10000);
-  assert.deepEqual(room.submitted, []);
-  assert.equal(room.voice.answer, "my draft");
-});
-test("a recognition error cannot strand a captured answer", (t) => {
-  const room = interview(t);
-  act(() => room.mic.answer("the parent element"));
-  act(() => room.mic.onerror({ error: "network" }));
-  room.tick(500);
-  assert.deepEqual(room.submitted, ["the parent element"]);
+  const first = room.mic;
+  act(() => first.answer("the parent element"));
+  act(() => first.onerror({ error: "network" }));
+  room.tick(400);
+  assert.notEqual(first, room.mic);
+  assert.equal(room.voice.muted, false);
+  act(() => room.mic.answer("and its children"));
+  room.tick(3000);
+  assert.deepEqual(room.submitted, ["the parent element and its children"]);
 });
 test("new speech extends the pause and sends only the latest result", (t) => {
   const room = interview(t);
@@ -164,7 +198,7 @@ test("new speech extends the pause and sends only the latest result", (t) => {
   act(() => room.mic.answer("the body and its children"));
   room.tick(500);
   assert.deepEqual(room.submitted, []);
-  room.tick(2000);
+  room.tick(3000);
   assert.deepEqual(room.submitted, ["the body and its children"]);
 });
 test("an API failure pauses automatic sending until explicit retry", (t) => {
@@ -182,7 +216,7 @@ test("silence after listening asks once out loud, restarts recognition and waits
   const old = room.mic;
   act(() => old.onend());
   room.tick(350);
-  room.tick(2649);
+  room.tick(2399);
   assert.equal(room.voice.nudge, false);
   room.tick(1);
   assert.equal(room.voice.nudge, true);
@@ -191,7 +225,7 @@ test("silence after listening asks once out loud, restarts recognition and waits
   room.tick(250);
   assert.equal(room.voice.listening, true);
   act(() => room.mic.answer("Yes please"));
-  room.tick(30000);
+  room.tick(15000);
   assert.equal(room.spoken.length, 2);
   assert.deepEqual(room.submitted, []);
   act(() =>
@@ -202,7 +236,7 @@ test("silence after listening asks once out loud, restarts recognition and waits
       ],
     }),
   );
-  room.tick(2200);
+  room.tick(3000);
   room.tick(100);
   assert.deepEqual(room.submitted, ["I check the logs."]);
   assert.equal(room.spoken[2], "Question 2");
@@ -216,15 +250,75 @@ test("active speech prevents the silence prompt and keeps the original words", (
   room.tick(3000);
   assert.equal(room.voice.nudge, false);
   act(() => room.mic.answer("मैं कल से शुरू कर सकता हूँ"));
-  room.tick(2200);
+  room.tick(3000);
   assert.deepEqual(room.submitted, ["मैं कल से शुरू कर सकता हूँ"]);
 });
 
-test("keyboard practice starts without audio, microphone or silence prompts", (t) => {
-  const room = interview(t, { keyboard: true });
+test("after a check-in, ten more silent seconds advance without a fabricated answer", (t) => {
+  const room = interview(t);
+  act(() => room.mic.onerror({ error: "network" }));
+  room.tick(9750);
+  room.tick(100);
+  assert.match(room.spoken[1], /more time/);
+  room.tick(9999);
+  assert.equal(room.submitted.length, 0);
+  room.tick(1);
+  assert.deepEqual(room.submitted, [null]);
+  room.tick(100);
+  assert.equal(room.spoken[2], "Question 2");
+});
+
+test("ending immediately after speech preserves the interim answer and cancels the send", async (t) => {
+  const room = interview(t);
+  act(() => room.mic.answer("My last answer", false));
+  assert.equal(await room.voice.finish(), "My last answer");
+  room.tick(10000);
+  assert.deepEqual(room.submitted, []);
+});
+
+test("backup transcription survives browser speech failure and is drained once on End", async (t) => {
+  const input = {
+    stream: {},
+    loud: true,
+    transcribe: t.mock.fn(async (audio) => {
+      assert.equal(audio.type, "audio/webm");
+      return "An answer from the microphone";
+    }),
+  };
+  const room = interview(t, { input });
+  act(() => room.mic.onerror({ error: "service-not-allowed" }));
+  act(() => {
+    input.measure();
+    input.measure();
+  });
+  assert.equal(room.voice.active, true);
+  assert.equal(room.voice.muted, false);
+  let final;
+  await act(async () => {
+    final = await room.voice.finish();
+  });
+  assert.equal(final, "An answer from the microphone");
+  assert.equal(input.transcribe.mock.callCount(), 1);
   room.tick(30000);
-  assert.deepEqual(room.spoken, []);
-  assert.deepEqual(room.recorders, []);
-  assert.equal(room.voice.asking, false);
+  assert.deepEqual(room.submitted, []);
+});
+
+test("microphone activity defers sending until a real pause, without uploading recognized audio", (t) => {
+  const input = { stream: {}, loud: true, transcribe: t.mock.fn() };
+  const room = interview(t, { input });
+  act(() => room.mic.answer("I am speaking"));
+  for (let i = 0; i < 6; i++) {
+    act(() => {
+      input.measure();
+      input.measure();
+    });
+    room.tick(2000);
+  }
+  assert.deepEqual(room.submitted, []);
   assert.equal(room.voice.nudge, false);
+  input.loud = false;
+  act(() => input.measure());
+  room.tick(3300);
+  assert.deepEqual(room.submitted, ["I am speaking"]);
+  assert.equal(input.transcribe.mock.callCount(), 0);
 });
