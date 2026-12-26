@@ -61,7 +61,7 @@ export type Settings = {
     resume: string;
   };
   input: (typeof inputs)[number];
-  manual: boolean;
+  speechLanguage: string;
   startMuted?: boolean;
   video: boolean;
   record: boolean;
@@ -91,7 +91,7 @@ export default function Setup({
       length: "full",
       context: { company: "", focus: "", jobDescription: "", resume: "" },
       input: "Voice",
-      manual: false,
+      speechLanguage: "en-IN",
       video: false,
       record: false,
     },
@@ -103,7 +103,7 @@ export default function Setup({
     length,
     context,
     input,
-    manual,
+    speechLanguage,
     video,
     record,
   } = settings;
@@ -117,12 +117,12 @@ export default function Setup({
     <main className="studio-content px-4 py-7 sm:px-7">
       <header className="banner">
         <p>
-          <FiVideo /> Practice
+          <FiVideo /> Interview
         </p>
         <h1>AI mock interviews</h1>
         <span>
-          Practise with follow-up questions, then compare your answers with
-          examples and get feedback on clarity and knowledge.
+          Interview AI evaluates each answer and adjusts the next question. End
+          at any time to review the answers you’ve given.
         </span>
       </header>
       <fieldset
@@ -130,9 +130,7 @@ export default function Setup({
         className="mt-6 grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_350px]"
       >
         <section className="panel p-5 sm:p-7">
-          <h2 className="text-xl font-bold">
-            What would you like to practise?
-          </h2>
+          <h2 className="text-xl font-bold">Choose a starting point</h2>
           <div className="my-4 flex flex-wrap gap-2">
             {groups.map((name) => (
               <button
@@ -160,7 +158,7 @@ export default function Setup({
               .map(([name, detail, topics]) => {
                 const role = topics ? detail : name;
                 const focus = topics || detail;
-                const company = topics ? name : "";
+                const company = topics ? name : context.company;
                 const selected =
                   context.company === company &&
                   targetRole === role &&
@@ -175,9 +173,11 @@ export default function Setup({
                         targetRole: role,
                         context: { ...context, company, focus },
                         interviewType:
-                          group === "Skills" && name !== "Communication"
-                            ? "Technical"
-                            : "Mixed",
+                          interviewType === "HR"
+                            ? "HR"
+                            : group === "Skills" && name !== "Communication"
+                              ? "Technical"
+                              : "Mixed",
                       })
                     }
                   >
@@ -194,8 +194,8 @@ export default function Setup({
           </div>
           {group === "Companies" && (
             <p className="mt-3 text-xs text-ink-soft">
-              Independent practice scenarios. Companies do not provide or
-              receive these questions.
+              Opening questions are adapted from public company guides or
+              candidate reports. They are examples, and actual interviews vary.
             </p>
           )}
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -209,13 +209,19 @@ export default function Setup({
               />
             </label>
             <label>
-              Company (optional)
+              Company you’re applying to (optional)
               <input
+                list="interview-companies"
                 value={context.company}
                 maxLength={80}
-                placeholder="Any company"
+                placeholder="Select or type a company"
                 onChange={(e) => personalize({ company: e.target.value })}
               />
+              <datalist id="interview-companies">
+                {templates.Companies.map(([name]) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
             </label>
             <label className="sm:col-span-2">
               Topics to focus on (optional)
@@ -235,7 +241,7 @@ export default function Setup({
                 value={interviewType}
                 onChange={(e) => update({ interviewType: e.target.value })}
               >
-                {["Mixed", "Technical", "Behavioral"].map((x) => (
+                {["Mixed", "Technical", "Behavioral", "HR"].map((x) => (
                   <option key={x}>{x}</option>
                 ))}
               </select>
@@ -252,31 +258,45 @@ export default function Setup({
               </select>
             </label>
           </div>
+          {interviewType === "HR" && (
+            <p className="mt-3 text-sm text-ink-soft">
+              Expect questions about relocation, shift work, career goals and
+              how you work with others.
+            </p>
+          )}
           <details className="mt-6 border-t border-border pt-5">
             <summary className="cursor-pointer text-sm font-bold text-primary-dark">
-              Personalise with a job description or résumé{" "}
+              Add a job description or resume highlights (optional)
               {Boolean(context.resume || context.jobDescription) && " · Added"}
             </summary>
             <p className="mt-3 text-sm text-ink-soft">
-              Include relevant experience and requirements only. Remove contact
-              details and confidential information.
+              Share the skills and experience you want to discuss. Leave out
+              contact details and confidential information.
             </p>
             {(["jobDescription", "resume"] as const).map((key) => {
               const source = key === "resume" ? resume : description;
               return (
                 <div key={key} className="mt-4">
-                  <label>
-                    {key === "resume" ? "Résumé highlights" : "Job description"}
+                  <label className="block">
+                    {key === "resume" ? "Resume highlights" : "Job description"}
                     <textarea
-                      className="draft"
-                      rows={4}
+                      className="draft text-ink"
+                      placeholder={
+                        key === "resume"
+                          ? "Describe a project, your role and the result."
+                          : "Paste the main responsibilities and required skills from the job posting."
+                      }
+                      rows={3}
                       maxLength={4000}
                       value={context[key]}
                       onChange={(e) => personalize({ [key]: e.target.value })}
                     />
                   </label>
-                  <div className="mt-1 flex justify-between text-xs text-ink-soft">
-                    <span>{context[key].length} / 4000</span>
+                  <div className="mt-1 flex flex-row-reverse justify-between text-xs text-ink-soft">
+                    <span>
+                      {context[key].length.toLocaleString("en-US")} / 4,000
+                      characters
+                    </span>
                     {source && (
                       <button
                         className="font-semibold text-primary-dark"
@@ -286,7 +306,7 @@ export default function Setup({
                       >
                         Use{" "}
                         {key === "resume"
-                          ? "workspace résumé"
+                          ? "workspace resume"
                           : "Job Match description"}
                       </button>
                     )}
@@ -308,7 +328,7 @@ export default function Setup({
             </h2>
             <p className="mt-2 text-sm text-blue-100">
               {length === "quick" ? "5 questions" : "10 questions"} ·{" "}
-              {interviewType} · {difficulty}
+              {interviewType} · Starts at {difficulty}
             </p>
           </div>
           <div className="grid gap-5 p-6 text-sm">
@@ -347,13 +367,17 @@ export default function Setup({
             </div>
             <div className="grid gap-3">
               {input === "Voice" && (
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={manual}
-                    onChange={(e) => update({ manual: e.target.checked })}
-                  />
-                  Review before sending
+                <label className="font-semibold">
+                  Speech recognition
+                  <select
+                    className="mt-2 block w-full rounded-xl border border-border bg-slate-50 p-3 font-normal"
+                    value={speechLanguage}
+                    onChange={(e) => update({ speechLanguage: e.target.value })}
+                  >
+                    <option value="en-IN">English (India)</option>
+                    <option value="en-US">English (US)</option>
+                    <option value="hi-IN">Hindi (India)</option>
+                  </select>
                 </label>
               )}
               <label className="flex items-center gap-2">
@@ -389,6 +413,26 @@ export default function Setup({
                 </p>
               )}
             </div>
+            <section className="border-t border-border pt-4">
+              <h3 className="font-bold">Before you start</h3>
+              <ul className="mt-2 list-disc space-y-1 pl-4 leading-5 text-ink-soft">
+                <li>
+                  Dress formally and sit in a quiet room with a clear
+                  background.
+                </li>
+                <li>
+                  Silence notifications and answer on your own, without outside
+                  help or prepared scripts.
+                </li>
+                {input === "Voice" && (
+                  <li>
+                    Check your microphone. Pause to send your answer. After 10
+                    seconds of silence, Interview AI will ask if you need more
+                    time.
+                  </li>
+                )}
+              </ul>
+            </section>
             <div>
               {error && (
                 <p role="alert" className="mb-3 text-red-700">
@@ -404,11 +448,7 @@ export default function Setup({
                 {busy ? "Preparing interview…" : "Start interview"}
               </button>
               <p className="mt-3 text-xs leading-5 text-ink-soft">
-                {input === "Voice" &&
-                  (manual
-                    ? "Select Send after speaking. "
-                    : "A pause or mute sends your answer. ")}
-                Say or type “pass” to skip a question. Your transcript is saved.
+                Questions are in English. Your answers are saved as text.
                 Answers and details you add may be sent to the AI interviewer.
                 {input === "Voice" &&
                   " Your browser may process dictation online."}

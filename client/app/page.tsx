@@ -45,7 +45,7 @@ const features = [
     href: "/jobs",
   },
   {
-    title: "Practice",
+    title: "Interview",
     icon: FiMessageSquare,
     copy: "Practice aloud with follow-up questions based on your answers, then review your score.",
     href: "/interview",

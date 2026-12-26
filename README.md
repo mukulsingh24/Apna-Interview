@@ -1,6 +1,6 @@
 # Apna Interview V2
 
-A modern career-preparation studio for resume ATS reviews, job matching, interview practice, and focused career coaching.
+A career-preparation studio for resume ATS reviews, job matching, interview practice, and career coaching with Interview AI.
 
 **Live app:** https://apnainterview9.vercel.app
 **API health:** https://server-chi-self-68.vercel.app/health
@@ -19,14 +19,16 @@ Next.js on Vercel
 - Prisma uses the pooled Neon URL for the API and the direct URL for schema migrations. The server database role owns the tables and bypasses row-level security (RLS), so the API must scope user data to the verified Firebase UID.
 - Browser clients use the API. RLS is enabled without client policies. The security migration also revokes grants from `anon` and `authenticated` where those roles exist.
 - Resume ATS and job-match scoring are deterministic local server logic; PDFs and resumes are not sent to an LLM for scoring.
-- Interview generation, evaluation, and Orbit career coach use Gemini Flash Lite through a server-only, API-restricted key. If a provider is unavailable, quality local fallbacks keep practice flows usable. `GROQ_API_KEY` remains an optional alternate provider.
+- Interview generation, evaluation, and Interview AI use Gemini Flash Lite through a server-only, API-restricted key. If a provider is unavailable, quality local fallbacks keep practice flows usable. `GROQ_API_KEY` remains an optional alternate provider.
 
 ## V2 capabilities
 
-- Modern Career Studio UI with dashboard, activity, profile, responsive navigation, and Orbit coach.
+- Modern Career Studio UI with dashboard, activity, profile, responsive navigation, and Interview AI.
 - Explainable ATS scoring with section, contact, skill, evidence, action-verb, and measurable-result checks.
 - Resume-to-job matching with matched/missing skills, role terms, and concrete recommendations.
-- Timed mock interviews with technical, behavioral, and mixed modes, difficulty settings, answer drafts, review, scorecards, and history.
+- Technical, behavioral, HR and mixed interviews. Each answer is graded before the follow-up. Ending early saves a review of the answered questions only.
+- Voice mode checks in after ten seconds of silence. Browser dictation uses the selected recognition language. Questions remain in English.
+- The six company presets use curated opening prompts adapted from public guidance or candidate accounts, linked in the room and review. Other companies use the supplied context. No live scraping is required.
 - Firebase email/password and Google authentication.
 - User-isolated profile, resume, job-match, and interview history.
 
@@ -79,7 +81,7 @@ FIREBASE_PROJECT_ID=...
 FIREBASE_CLIENT_EMAIL=...
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
 
-# Gemini powers hosted interview and Orbit responses. Keep this server-only.
+# Gemini powers hosted interview and Interview AI responses. Keep this server-only.
 GEMINI_API_KEY=...
 GEMINI_MODEL=gemini-flash-lite-latest
 

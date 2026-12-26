@@ -80,7 +80,12 @@ function Workspace({
         setDescription,
       }}
     >
-      <div className="workspace">
+      <div
+        className={
+          pathname === "/interview" ? "workspace notranslate" : "workspace"
+        }
+        translate={pathname === "/interview" ? "no" : undefined}
+      >
         <Navbar />
         {profileError && (
           <p role="alert" className="p-3 text-center bg-amber-50">

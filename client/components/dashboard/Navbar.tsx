@@ -23,7 +23,7 @@ const links = [
   { name: "Home", href: "/dashboard", icon: FiGrid },
   { name: "Resume & fit", href: "/job-match", icon: FiFileText },
   { name: "Find jobs", href: "/jobs", icon: FiBriefcase },
-  { name: "Practice", href: "/interview", icon: FiMessageSquare },
+  { name: "Interview", href: "/interview", icon: FiMessageSquare },
   { name: "Activity", href: "/history", icon: FiClock },
   { name: "Profile", href: "/profile", icon: FiUser },
 ];

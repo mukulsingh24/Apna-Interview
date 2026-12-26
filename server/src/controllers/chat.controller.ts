@@ -30,7 +30,7 @@ export const chatWithCareerCoach = async (req: AuthRequest, res: Response) => {
     if (!messages.length || messages[messages.length - 1].role !== "user") {
       return res.status(400).json({
         success: false,
-        message: "Send at least one user message to the career coach.",
+        message: "Send at least one user message to Interview AI.",
       });
     }
 
@@ -83,7 +83,7 @@ export const chatWithCareerCoach = async (req: AuthRequest, res: Response) => {
     console.error("CAREER COACH ERROR:", error);
     return res.status(500).json({
       success: false,
-      message: "The career coach is unavailable right now. Please try again.",
+      message: "Interview AI is unavailable right now. Please try again.",
     });
   }
 };

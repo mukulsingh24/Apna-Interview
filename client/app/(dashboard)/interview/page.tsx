@@ -12,6 +12,8 @@ type InterviewQuestion = {
   id: number;
   question: string;
   acknowledgment?: string;
+  source?: { label: string; url: string };
+  difficulty?: string;
 };
 type InterviewSession = {
   id: number;
@@ -52,9 +54,12 @@ export default function InterviewPage() {
     return () => window.clearInterval(clock);
   }, [session, result, ended]);
 
-  const answeredCount = Object.values(answers).filter((answer) =>
-    answer.trim(),
-  ).length;
+  const responses = (session?.questions ?? []).flatMap((q) => {
+    const answer = answers[q.id]?.trim();
+    return answer
+      ? [{ questionId: q.id, question: q.question, answer, source: q.source }]
+      : [];
+  });
   const currentQuestion = session?.questions[activeQuestion];
   const sessionId = session?.id;
   const onClip = useCallback(
@@ -102,18 +107,20 @@ export default function InterviewPage() {
     });
   }
 
-  function nextQuestion(needsSupport: boolean) {
-    if (!session || !currentQuestion) return;
+  function submitAnswer() {
+    if (!session || !currentQuestion || !answers[currentQuestion.id]?.trim())
+      return;
+    if (activeQuestion + 1 === session.totalQuestions)
+      return completeInterview();
     void request(async () => {
       const data = await api<{ questions: InterviewQuestion[] }>(
         `interview/${session.id}/next`,
         {
           questionId: currentQuestion.id,
-          needsSupport,
           answer: answers[currentQuestion.id],
           context: settings?.context,
         },
-        AbortSignal.timeout(20000),
+        AbortSignal.timeout(35000),
       );
       if (!data.questions?.[activeQuestion + 1])
         throw Error("Could not load a follow-up.");
@@ -123,14 +130,16 @@ export default function InterviewPage() {
   }
 
   function completeInterview() {
-    if (!session || answeredCount !== session.totalQuestions) return;
+    if (!session || loading) return;
+    if (!responses.length) return reset();
+    setEnded(true);
     void request(async () => {
       const data = await api<{ evaluation: InterviewResult }>(
         `interview/${session.id}/complete`,
         {
-          answers: session.questions.map((q) => ({
-            questionId: q.id,
-            answer: answers[q.id].trim(),
+          answers: responses.map(({ questionId, answer }) => ({
+            questionId,
+            answer,
           })),
           context: settings?.context,
         },
@@ -164,11 +173,14 @@ export default function InterviewPage() {
     return (
       <main className="studio-content px-5 py-9">
         <header className="banner mb-6">
-          <p>Practice review · {formatTime(elapsed)}</p>
+          <p>
+            Interview review · {responses.length} of {session.totalQuestions}{" "}
+            answered · {formatTime(elapsed)}
+          </p>
           <h1>{session.targetRole}</h1>
           <button className="action mt-3" onClick={reset}>
             <FiRotateCcw />
-            Practice again
+            Start another interview
           </button>
         </header>
         <Recordings
@@ -176,69 +188,34 @@ export default function InterviewPage() {
             .filter((c) => c.sessionId === session.id)
             .map((c) => c.blob)}
         />
-        <Review
-          result={result}
-          answers={session.questions.map((q) => ({
-            questionId: q.id,
-            question: q.question,
-            answer: answers[q.id],
-          }))}
-        />
+        <Review result={result} answers={responses} />
       </main>
     );
   if (session && currentQuestion && settings) {
-    const complete = answeredCount === session.totalQuestions;
     if (ended) {
       return (
         <main className="mx-auto my-12 max-w-xl rounded-3xl border border-border bg-white p-7 text-ink">
           <h1 className="font-display text-2xl font-bold">
-            {complete ? "Interview finished" : "Interview paused"}
+            {loading ? "Preparing your feedback…" : "Interview ended"}
           </h1>
-          <p className="mt-3 text-sm leading-6 text-ink-soft">
-            Camera and microphone are off.{" "}
-            {complete && loading && "Preparing your feedback…"}
-            {settings.record &&
-              settings.video &&
-              !complete &&
-              " Recording will resume when you rejoin."}
-            {!complete &&
-              " Resume to finish and get feedback. Your draft stays here until you leave this page."}
+          <p className="mt-3 text-sm leading-6 text-ink-soft" role="status">
+            Camera and microphone are off. Your review covers {responses.length}{" "}
+            of {session.totalQuestions} questions.
           </p>
           {error && (
-            <p role="alert" className="mt-4 text-sm text-red-700">
-              {error}
-            </p>
-          )}
-          <div className="mt-6 flex flex-wrap gap-3 text-sm font-bold">
-            {complete && (
+            <>
+              <p role="alert" className="mt-4 text-sm text-red-700">
+                {error}
+              </p>
               <button
-                className="rounded-xl bg-ink px-4 py-3 text-white"
+                className="action mt-4"
                 disabled={loading}
                 onClick={completeInterview}
               >
-                {loading ? "Scoring your interview…" : "Retry scoring"}
+                Retry scoring
               </button>
-            )}
-            {!loading && (
-              <>
-                <button
-                  className="rounded-xl bg-primary-dark px-4 py-3 text-white"
-                  onClick={() => {
-                    setError("");
-                    setEnded(false);
-                  }}
-                >
-                  Resume interview
-                </button>
-                <button
-                  className="rounded-xl border border-border px-4 py-3"
-                  onClick={reset}
-                >
-                  Discard & start over
-                </button>
-              </>
-            )}
-          </div>
+            </>
+          )}
         </main>
       );
     }
@@ -262,12 +239,8 @@ export default function InterviewPage() {
         }}
         busy={loading}
         error={error}
-        next={nextQuestion}
-        end={(muted) => {
-          configure({ ...settings, startMuted: muted });
-          setEnded(true);
-          if (complete) void completeInterview();
-        }}
+        submit={submitAnswer}
+        end={completeInterview}
       />
     );
   }

@@ -5,6 +5,10 @@ import {
   GenerateInterviewQuestions,
   interviewContext,
   EvaluateInterview,
+  gradeStep,
+  nextLevel,
+  reviewGrades,
+  type GradedAnswer,
   nextInterviewQuestion,
 } from "../services/api.service.js";
 
@@ -28,7 +32,7 @@ export const startInterview = async (req: AuthRequest, res: Response) => {
     if (
       !cleanRole ||
       !["Easy", "Medium", "Hard"].includes(cleanDifficulty) ||
-      !["Technical", "Behavioral", "Mixed"].includes(cleanInterviewType)
+      !["Technical", "Behavioral", "Mixed", "HR"].includes(cleanInterviewType)
     ) {
       return res.status(400).json({
         success: false,
@@ -51,7 +55,10 @@ export const startInterview = async (req: AuthRequest, res: Response) => {
         difficulty: cleanDifficulty,
         interviewType: cleanInterviewType,
         totalQuestions: questionCount,
-        questions: generatedQuestions.questions,
+        questions: generatedQuestions.questions.map((q) => ({
+          ...q,
+          difficulty: cleanDifficulty,
+        })),
         answers: [],
         status: "IN_PROGRESS",
       },
@@ -71,8 +78,44 @@ export const startInterview = async (req: AuthRequest, res: Response) => {
   }
 };
 
-type TurnQuestion = { id: number; question: string; acknowledgment?: string };
-type TurnAnswer = { questionId: number; question: string; answer: string };
+type TurnQuestion = {
+  id: number;
+  question: string;
+  acknowledgment?: string;
+  difficulty?: string;
+  source?: GradedAnswer["source"];
+};
+type SessionSettings = {
+  targetRole: string;
+  difficulty: string;
+  interviewType: string;
+};
+
+async function gradeAnswer(
+  session: SessionSettings,
+  current: TurnQuestion,
+  answer: string,
+  context: ReturnType<typeof interviewContext>,
+) {
+  const entry = {
+    questionId: current.id,
+    question: current.question,
+    answer: answer.trim(),
+  };
+  const evaluation = await EvaluateInterview(
+    session.targetRole,
+    current.difficulty ?? session.difficulty,
+    session.interviewType,
+    [entry],
+    context,
+  );
+  return {
+    ...entry,
+    ...(current.source && { source: current.source }),
+    grade: evaluation.questionFeedback[0],
+    hosted: evaluation.hosted,
+  };
+}
 
 export const advanceInterview = async (req: AuthRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ message: "Unauthorized." });
@@ -97,7 +140,7 @@ export const advanceInterview = async (req: AuthRequest, res: Response) => {
     if (!session)
       return res.status(404).json({ message: "Interview session not found." });
     const questions = session.questions as TurnQuestion[];
-    const answers = (session.answers ?? []) as TurnAnswer[];
+    const answers = (session.answers ?? []) as GradedAnswer[];
     const current = questions[questionId - 1];
     if (
       session.status !== "IN_PROGRESS" ||
@@ -116,22 +159,31 @@ export const advanceInterview = async (req: AuthRequest, res: Response) => {
     )
       return res.json({ questions });
 
-    const transcript = answers.slice(0, questionId - 1);
-    transcript.push({
-      questionId,
-      question: current.question,
-      answer: answer.trim(),
-    });
+    if (questionId !== answers.length + 1)
+      return res
+        .status(409)
+        .json({ message: "This answer has already been evaluated." });
+    const context = interviewContext(req.body.context);
+    const entry = await gradeAnswer(session, current, answer, context);
+    const transcript = [...answers, entry];
+    const level = current.difficulty ?? session.difficulty;
     const next = await nextInterviewQuestion(
       session.targetRole,
-      session.difficulty,
+      level,
       session.interviewType,
-      transcript,
-      req.body.needsSupport === true,
-      interviewContext(req.body.context),
+      transcript.map(({ questionId, question, answer }) => ({
+        questionId,
+        question,
+        answer,
+      })),
+      false,
+      context,
+      entry.grade,
     );
-    // Editing a previous answer invalidates the rest of that branch.
-    const updated = [...questions.slice(0, questionId), next];
+    const updated = [
+      ...questions.slice(0, questionId),
+      { ...next, difficulty: nextLevel(level, gradeStep(entry.grade)) },
+    ];
     const result = await prisma.interviewSession.updateMany({
       where: {
         ...where,
@@ -192,18 +244,23 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
 
     if (session.status === "COMPLETED") {
       // A lost completion response can be retried without scoring twice.
-      const saved = session.answers as TurnAnswer[];
+      const saved = session.answers as GradedAnswer[];
       if (
         session.feedback &&
         Array.isArray(saved) &&
         saved.length === answers.length &&
-        saved.every((turn, i) =>
-          turn.questionId === answers[i]?.questionId &&
-          typeof answers[i]?.answer === "string" &&
-          turn.answer === answers[i].answer.trim()
+        saved.every(
+          (turn, i) =>
+            turn.questionId === answers[i]?.questionId &&
+            typeof answers[i]?.answer === "string" &&
+            turn.answer === answers[i].answer.trim(),
         )
       ) {
-        return res.json({ success: true, session, evaluation: session.feedback });
+        return res.json({
+          success: true,
+          session,
+          evaluation: session.feedback,
+        });
       }
       return res.status(409).json({
         success: false,
@@ -211,88 +268,61 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
       });
     }
 
-    const storedQuestions = Array.isArray(session.questions)
-      ? session.questions
-      : [];
-    const validQuestions = storedQuestions.filter(
-      (question): question is { id: number; question: string } =>
-        typeof question === "object" &&
-        question !== null &&
-        "id" in question &&
-        "question" in question &&
-        typeof question.id === "number" &&
-        typeof question.question === "string",
-    );
-    const cleanAnswers = answers
-      .filter(
-        (answer): answer is { questionId: number; answer: string } =>
-          typeof answer === "object" &&
-          answer !== null &&
-          "questionId" in answer &&
-          "answer" in answer &&
-          typeof answer.questionId === "number" &&
-          typeof answer.answer === "string" &&
-          answer.answer.trim().length > 0,
-      )
-      .map((answer) => {
-        const question = validQuestions.find(
-          (item) => item.id === answer.questionId,
-        );
-        return question
-          ? {
-              questionId: question.id,
-              question: question.question,
-              answer: answer.answer.trim().slice(0, 6000),
-            }
-          : null;
-      })
-      .filter(
-        (
-          answer,
-        ): answer is { questionId: number; question: string; answer: string } =>
-          Boolean(answer),
-      );
-
-    const uniqueAnswers = [
-      ...new Map(
-        cleanAnswers.map((answer) => [answer.questionId, answer]),
-      ).values(),
-    ];
-
-    const previous = (session.answers ?? []) as TurnAnswer[];
+    // Only accept a contiguous prefix. An unanswered displayed question contributes nothing.
+    const questions = session.questions as TurnQuestion[];
+    const previous = (session.answers ?? []) as GradedAnswer[];
     if (
-      validQuestions.length !== session.totalQuestions ||
-      uniqueAnswers.length !== validQuestions.length ||
-      previous.some(
-        (entry) =>
-          uniqueAnswers.find((a) => a.questionId === entry.questionId)
-            ?.answer !== entry.answer,
+      !answers.length ||
+      answers.length > session.totalQuestions ||
+      answers.length < previous.length ||
+      answers.length > previous.length + 1 ||
+      !answers.every(
+        (entry, i) =>
+          entry?.questionId === i + 1 &&
+          questions[i]?.id === i + 1 &&
+          typeof entry.answer === "string" &&
+          entry.answer.trim() &&
+          entry.answer.length <= 6000 &&
+          (!previous[i] || previous[i].answer === entry.answer.trim()),
       )
     ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Please answer every generated interview question before scoring.",
-      });
+      return res
+        .status(400)
+        .json({
+          success: false,
+          message:
+            "Send the answers in order, including all previously evaluated answers.",
+        });
     }
 
-    const evaluation = await EvaluateInterview(
-      String(session.targetRole),
-      String(session.difficulty),
-      String(session.interviewType),
-      uniqueAnswers,
-      interviewContext(req.body.context),
-    );
+    const graded = [...previous];
+    const context = interviewContext(req.body.context);
+    if (answers.length > previous.length) {
+      const i = previous.length;
+      graded.push(
+        await gradeAnswer(session, questions[i], answers[i].answer, context),
+      );
+    }
+    // Sessions started before per-turn grading may still have ungraded answers.
+    const evaluation = graded.every((a) => a.grade)
+      ? reviewGrades(graded)
+      : await EvaluateInterview(
+          session.targetRole,
+          session.difficulty,
+          session.interviewType,
+          graded,
+          context,
+        );
 
     const updatedSession = await prisma.interviewSession.update({
       where: {
         id: session.id,
         firebaseUid: req.user.uid,
         status: "IN_PROGRESS",
-        questions: { equals: validQuestions },
+        questions: { equals: questions },
       },
       data: {
-        answers: uniqueAnswers,
+        answers: graded.map(({ grade, hosted, ...entry }) => entry),
         feedback: evaluation,
         overallScore: evaluation.overallScore,
         status: "COMPLETED",

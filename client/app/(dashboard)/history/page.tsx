@@ -29,6 +29,7 @@ import Link from "next/link";
 type InterviewActivity = {
   feedback: InterviewResult;
   answers: ResponsePair[];
+  totalQuestions: number;
   id: string;
   targetRole?: string;
   overallScore?: number | null;
@@ -52,7 +53,7 @@ const emptyActions = {
   resume: ["/job-match", "Check your resume"],
   job: ["/job-match", "Compare a job"],
   application: ["/jobs", "Find jobs"],
-  interview: ["/interview", "Practice an interview"],
+  interview: ["/interview", "Start an interview"],
 } as const;
 const icons = {
   resume: FiFileText,
@@ -164,9 +165,9 @@ export default function HistoryPage() {
           review: item,
           id: `interview-${item.id}`,
           type: "interview",
-          title: "Practice",
+          title: "Interview",
           subtitle: item.targetRole
-            ? `${item.targetRole} interview`
+            ? `${item.targetRole} · ${item.answers?.length ?? 0} of ${item.totalQuestions} answered`
             : "Interview preparation session",
           score: item.overallScore ?? undefined,
           createdAt: item.createdAt,
@@ -229,7 +230,7 @@ export default function HistoryPage() {
                     "Resumes",
                     "Job fit",
                     "Applications",
-                    "Practice",
+                    "Interview",
                   ][i]
                 }
               </button>

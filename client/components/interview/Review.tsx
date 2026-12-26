@@ -23,6 +23,7 @@ export type ResponsePair = {
   questionId: number;
   question: string;
   answer: string;
+  source?: { label: string; url: string };
 };
 export default function Review({
   result,
@@ -41,7 +42,7 @@ export default function Review({
     .sort((a, b) => a.score - b.score)
     .slice(0, 2);
   return (
-    <section className="grid min-w-0 gap-4">
+    <section className="grid min-w-0 gap-4" translate="no">
       <div className="panel flex flex-wrap items-center gap-6 p-6">
         <Gauge score={result.overallScore} label="Overall" />
         <div className="min-w-48 flex-1">
@@ -151,6 +152,16 @@ export default function Review({
                   <strong className="text-primary-dark">{f.score * 10}%</strong>
                 )}
               </div>
+              {a.source && (
+                <a
+                  className="mt-2 inline-block text-sm text-primary-dark underline"
+                  target="_blank"
+                  rel="noreferrer"
+                  href={a.source.url}
+                >
+                  Adapted from {a.source.label}
+                </a>
+              )}
               <p className="my-4 rounded-xl bg-slate-50 p-4 text-sm leading-6 whitespace-pre-wrap">
                 <b className="mb-1 block">Your answer</b>
                 {a.answer}

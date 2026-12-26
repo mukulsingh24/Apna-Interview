@@ -48,7 +48,7 @@ export default function CareerCoach() {
     try {
       const user = auth.currentUser;
       if (!user)
-        throw new Error("Please sign in again to use the career coach.");
+        throw new Error("Please sign in again to use Interview AI.");
 
       const token = await user.getIdToken();
       const response = await fetch(
@@ -65,7 +65,7 @@ export default function CareerCoach() {
       const data = await response.json();
 
       if (!response.ok)
-        throw new Error(data.message || "The coach couldn’t reply right now.");
+        throw new Error(data.message || "Interview AI couldn’t reply right now.");
 
       setMessages((current) => [
         ...current,
@@ -75,7 +75,7 @@ export default function CareerCoach() {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : "The coach couldn’t reply right now.",
+          : "Interview AI couldn’t reply right now.",
       );
     } finally {
       setLoading(false);
@@ -88,13 +88,13 @@ export default function CareerCoach() {
         type="button"
         onClick={() => setIsOpen(true)}
         className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-2xl bg-[#191932] p-2 sm:px-4 sm:py-3 text-left text-white shadow-[0_18px_45px_-14px_rgba(16,42,67,0.55)] transition hover:-translate-y-0.5 hover:bg-[#163a5f] sm:bottom-7 sm:right-7"
-        aria-label="Open career coach"
+        aria-label="Open Interview AI"
       >
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c8ff77] text-[#191932]">
           <FiZap size={18} />
         </span>
         <span className="hidden pr-1 sm:block">
-          <span className="block text-sm font-semibold">Career coach</span>
+          <span className="block text-sm font-semibold">Interview AI</span>
         </span>
       </button>
     );
@@ -103,7 +103,7 @@ export default function CareerCoach() {
   return (
     <section
       id="career-coach"
-      aria-label="career coach"
+      aria-label="Interview AI"
       className="fixed bottom-4 right-4 z-50 flex h-[min(680px,calc(100dvh-3.5rem))] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-[1.25rem] border border-[#dfdeef] bg-white shadow-[0_28px_80px_-24px_rgba(16,42,67,0.4)] sm:bottom-7 sm:right-7"
     >
       <header className="flex items-center justify-between bg-[#191932] px-5 py-4 text-white">
@@ -112,7 +112,7 @@ export default function CareerCoach() {
             <FiZap size={19} />
           </span>
           <div>
-            <h2 className="font-display text-sm font-bold">Career coach</h2>
+            <h2 className="font-display text-sm font-bold">Interview AI</h2>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -120,7 +120,7 @@ export default function CareerCoach() {
             type="button"
             onClick={() => setIsOpen(false)}
             className="rounded-lg p-2 text-white/75 transition hover:bg-white/10 hover:text-white"
-            aria-label="Minimize career coach"
+            aria-label="Minimize Interview AI"
           >
             <FiMinimize2 size={17} />
           </button>
@@ -128,7 +128,7 @@ export default function CareerCoach() {
             type="button"
             onClick={() => setIsOpen(false)}
             className="rounded-lg p-2 text-white/75 transition hover:bg-white/10 hover:text-white"
-            aria-label="Close career coach"
+            aria-label="Close Interview AI"
           >
             <FiX size={18} />
           </button>
@@ -137,7 +137,7 @@ export default function CareerCoach() {
 
       <div className="scrollbar-thin flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(circle_at_top,#e5faf4,transparent_40%)] px-4 py-5">
         <div className="mx-auto mb-5 max-w-[285px] rounded-xl border border-[#d9eee7] bg-white/80 px-3 py-2 text-center text-xs leading-5 text-[#53706b]">
-          Your coach can use your latest profile and scores to keep guidance
+          Interview AI can use your latest profile and scores to keep guidance
           relevant.
         </div>
         {messages.map((message, index) => (

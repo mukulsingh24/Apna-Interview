@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { useVoiceTurn } from "../components/interview/useVoiceTurn.ts";
 
 // Simulate recognition, speech playback and clock time around the real React hook.
-function interview(t, { manual = false, keyboard = false } = {}) {
+function interview(t, { language = "en-IN", keyboard = false } = {}) {
   const dom = new JSDOM("<main></main>");
   const { window } = dom;
   globalThis.window = window;
@@ -67,7 +67,7 @@ function interview(t, { manual = false, keyboard = false } = {}) {
       },
       typing,
       failed,
-      manual,
+      language,
     );
     api = { ...voice, answer, type, fail };
     return null;
@@ -176,16 +176,50 @@ test("an API failure pauses automatic sending until explicit retry", (t) => {
   assert.equal(room.voice.answer, "a draft");
 });
 
-test("manual review keeps speech editable through a long pause and mute", (t) => {
-  const room = interview(t, { manual: true });
-  act(() => room.mic.answer("A draft that is not ready"));
-  room.tick(20000);
-  act(() => room.voice.mute(true));
-  room.tick(60000);
-  assert.equal(room.voice.answer, "A draft that is not ready");
-  assert.equal(room.voice.queued, false);
+test("silence after listening asks once out loud, restarts recognition and waits for a real answer", (t) => {
+  const room = interview(t);
+  room.tick(7000);
+  const old = room.mic;
+  act(() => old.onend());
+  room.tick(350);
+  room.tick(2649);
+  assert.equal(room.voice.nudge, false);
+  room.tick(1);
+  assert.equal(room.voice.nudge, true);
+  room.tick(100);
+  assert.match(room.spoken[1], /more time/);
+  room.tick(250);
+  assert.equal(room.voice.listening, true);
+  act(() => room.mic.answer("Yes please"));
+  room.tick(30000);
+  assert.equal(room.spoken.length, 2);
   assert.deepEqual(room.submitted, []);
+  act(() =>
+    room.mic.onresult({
+      results: [
+        { 0: { transcript: "Yes please" }, isFinal: true },
+        { 0: { transcript: "I check the logs." }, isFinal: true },
+      ],
+    }),
+  );
+  room.tick(2200);
+  room.tick(100);
+  assert.deepEqual(room.submitted, ["I check the logs."]);
+  assert.equal(room.spoken[2], "Question 2");
 });
+
+test("active speech prevents the silence prompt and keeps the original words", (t) => {
+  const room = interview(t, { language: "hi-IN" });
+  assert.equal(room.mic.lang, "hi-IN");
+  room.tick(9500);
+  act(() => room.mic.onspeechstart());
+  room.tick(3000);
+  assert.equal(room.voice.nudge, false);
+  act(() => room.mic.answer("मैं कल से शुरू कर सकता हूँ"));
+  room.tick(2200);
+  assert.deepEqual(room.submitted, ["मैं कल से शुरू कर सकता हूँ"]);
+});
+
 test("keyboard practice starts without audio, microphone or silence prompts", (t) => {
   const room = interview(t, { keyboard: true });
   room.tick(30000);

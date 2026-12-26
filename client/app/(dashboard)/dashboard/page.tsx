@@ -33,7 +33,7 @@ const tools = [
     icon: FiBriefcase,
   },
   {
-    name: "Practice",
+    name: "Interview",
     copy: "Try a voice interview with adaptive follow-ups.",
     href: "/interview",
     icon: FiMessageSquare,
@@ -74,7 +74,7 @@ export default function Dashboard() {
               : "Try a mock interview tailored to your next role."}
           </p>
           <Link href="/interview" className="action mt-6">
-            Start practice <FiArrowRight />
+            Start interview <FiArrowRight />
           </Link>
         </div>
       </div>

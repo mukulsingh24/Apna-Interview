@@ -9,7 +9,7 @@ import {
   FiVolume2,
 } from "react-icons/fi";
 import Camera from "./Camera";
-import { useVoiceTurn } from "./useVoiceTurn";
+import { timePrompt, useVoiceTurn } from "./useVoiceTurn";
 import styles from "./room.module.css";
 
 type RoomProps = {
@@ -20,17 +20,23 @@ type RoomProps = {
     targetRole: string;
     interviewType: string;
     totalQuestions: number;
-    questions: { id: number; question: string; acknowledgment?: string }[];
+    questions: {
+      id: number;
+      question: string;
+      acknowledgment?: string;
+      difficulty?: string;
+      source?: { label: string; url: string };
+    }[];
   };
   index: number;
   time: string;
   answer: string;
   save: (text: string) => void;
 
-  next: (needsSupport: boolean) => void;
+  submit: () => void;
   busy: boolean;
   error: string;
-  end: (muted: boolean) => void;
+  end: () => void;
 };
 
 export default function InterviewRoom({
@@ -42,12 +48,12 @@ export default function InterviewRoom({
   time,
   answer,
   save,
-  next,
+  submit,
   busy,
   error,
   end,
 }: RoomProps) {
-  const { video, manual, record } = settings;
+  const { video, record } = settings;
   const question = session.questions[index];
   const typing = settings.input === "Type";
   const setTyping = (value: boolean) =>
@@ -60,21 +66,17 @@ export default function InterviewRoom({
     save,
     busy,
     () => {
-      if (!busy && !typing && answer.trim() && !error) advance();
+      if (!busy && !typing && answer.trim() && !error) submit();
     },
     typing,
     Boolean(error),
-    manual,
+    settings.speechLanguage,
     settings.startMuted,
   );
-  function advance() {
-    if (last) return end(voice.muted);
-    next(voice.nudge);
-  }
   const state = busy
     ? last
       ? "Preparing feedback…"
-      : "Thinking…"
+      : "Evaluating your answer…"
     : voice.asking
       ? voice.speaking
         ? "Speaking"
@@ -90,9 +92,7 @@ export default function InterviewRoom({
             : voice.listening
               ? voice.queued
                 ? "Answer captured · Pause to send"
-                : manual
-                  ? "Listening · Send when ready"
-                  : "Listening"
+                : "Listening"
               : voice.queued
                 ? "Sending your answer…"
                 : "Starting voice input…";
@@ -120,7 +120,8 @@ export default function InterviewRoom({
       <div className={styles.stage} data-camera={video}>
         <section aria-label="AI interviewer" className={styles.host}>
           <span className="flex items-center gap-2 text-sm">
-            <FiVolume2 /> Interviewer
+            <FiVolume2 /> Interview AI{" "}
+            {question.difficulty && " · " + question.difficulty}
           </span>
           <div
             className={styles.orb}
@@ -149,6 +150,16 @@ export default function InterviewRoom({
           >
             {question.question}
           </h2>
+          {question.source && (
+            <a
+              className="mt-3 text-xs text-blue-200 underline"
+              target="_blank"
+              rel="noreferrer"
+              href={question.source.url}
+            >
+              Adapted from {question.source.label}
+            </a>
+          )}
           {voice.asking && (
             <button
               className="mt-4 text-sm text-indigo-200 underline"
@@ -177,33 +188,19 @@ export default function InterviewRoom({
         )}
       </div>
       <div className="px-4 pt-3 text-center text-sm">
-        {!typing && answer.trim() && (
-          <p className="mx-auto mb-2 max-h-28 max-w-2xl overflow-auto rounded-xl bg-white/10 px-4 py-3 text-left text-base whitespace-pre-wrap">
-            {answer}
-          </p>
-        )}
         <span role="status" className="text-indigo-100">
           {state}
         </span>
         {voice.nudge && !voice.muted && !answer.trim() && !busy && !typing && (
-          <p className="mt-2 text-sm text-blue-200">
-            Take your time. Start with one small step, or say “pass” for an
-            easier prompt.
-          </p>
+          <p className="mt-2 text-sm text-blue-200">{timePrompt}</p>
         )}
         {error && (
           <p role="alert" className="text-amber-200">
             {error}{" "}
-            <button className="filter-chip text-ink" onClick={advance}>
+            <button className="filter-chip text-ink" onClick={submit}>
               Retry answer
             </button>
           </p>
-        )}
-        {!typing && !busy && !voice.asking && !error && answer.trim() && (
-          <button className={styles.send} onClick={advance}>
-            <FiSend />{" "}
-            {last ? "Finish interview" : manual ? "Send answer" : "Send now"}
-          </button>
         )}
         {voice.micError && !voice.queued && (
           <p role="alert" className="text-amber-200">
@@ -236,7 +233,7 @@ export default function InterviewRoom({
                   !e.nativeEvent.isComposing
                 ) {
                   e.preventDefault();
-                  if (answer.trim()) advance();
+                  if (answer.trim()) submit();
                 }
               }}
               className="mx-auto mt-2 block w-full max-w-xl rounded-lg bg-white p-3 text-black"
@@ -246,7 +243,7 @@ export default function InterviewRoom({
               aria-label="Send answer"
               className="action"
               disabled={!answer.trim()}
-              onClick={advance}
+              onClick={submit}
             >
               <FiSend />
             </button>
@@ -286,12 +283,10 @@ export default function InterviewRoom({
           <button
             disabled={busy}
             className={styles.end}
-            title={
-              last && answer.trim() ? "Finish interview" : "Pause interview"
-            }
-            onClick={() => end(voice.muted)}
+            title="End interview and review your answers"
+            onClick={end}
           >
-            <FiPhoneOff /> {last && answer.trim() ? "Finish" : "Pause"}
+            <FiPhoneOff /> End interview
           </button>
         </div>
       </footer>
