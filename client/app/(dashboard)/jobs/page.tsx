@@ -1,19 +1,22 @@
 "use client";
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, Suspense, useEffect, useMemo, useState } from "react";
 import {
   FiArrowUpRight,
   FiBriefcase,
   FiRefreshCw,
   FiFileText,
   FiMapPin,
-  FiClock,
+  FiSearch,
+  FiSliders,
+  FiX,
   FiChevronLeft,
   FiChevronRight,
   FiCalendar,
-  FiLayers,
+
 } from "react-icons/fi";
-import { auth } from "@/app/firebase/firebase";
+import { api } from "@/components/dashboard/api";
+import { useJobFeed } from "@/components/dashboard/useJobFeed";
 import { ResumeContext } from "@/components/dashboard/ResumeContext";
 import ResumeUpload from "@/components/dashboard/ResumeUpload";
 
@@ -23,7 +26,7 @@ import {
   recordOpening,
   type Application,
 } from "@/components/dashboard/ApplicationStatus";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 type Job = {
@@ -56,8 +59,8 @@ function JobFacts({ job, compact = false }: { job: Job; compact?: boolean }) {
       {job.level && job.type !== job.level && (
         <span className="job-tag">{job.level}</span>
       )}
-      {job.category && <span className="job-tag">{job.category}</span>}
-      {compact && <span className="text-xs font-medium">{job.source}</span>}
+      {!compact && job.category && <span className="job-tag">{job.category}</span>}
+
     </span>
   );
 }
@@ -72,7 +75,7 @@ type Feed = {
 };
 const initial = {
   category: "",
-  level: "",
+  experience: "",
   keyword: "",
   role: "",
   location: "",
@@ -81,104 +84,105 @@ const initial = {
   company: "",
 };
 
-export default function Jobs() {
-  const { resume, setResume, profile, setDescription } =
-    useContext(ResumeContext);
-  const router = useRouter();
-  const ranking = resume || profile.skills.join(" ");
-  const [directoryCount, setDirectoryCount] = useState<number>();
 
+const views = [
+  ["", "All openings"],
+  ["internships", "Internships"],
+  ["freshers", "Early career"],
+] as const;
+type Query = typeof initial & {
+  level: string;
+  resumeText: string;
+  page: number;
+  remote: boolean;
+  newest: boolean;
+};
+function search(query: Query, refresh: boolean, signal: AbortSignal) {
+  return api<Feed>("job-match/search", { ...query, refresh }, signal);
+}
+
+export default function Jobs() {
+  return <Suspense fallback={<p role="status">Loading openings…</p>}><JobSearch /></Suspense>;
+}
+
+function JobSearch() {
+  const { resume, setResume, profile, setDescription } = useContext(ResumeContext);
+  const router = useRouter();
+  const params = useSearchParams();
+  const requested = params.get("view");
+  const view = requested === "remote" || views.some(([id]) => id === requested) ? requested || "" : "";
+  const remote = view === "remote";
+  const internships = view === "internships";
+  const level = internships ? "Internship" : view === "freshers" ? "Fresher" : "";
+  const ranking = resume || profile.skills.join(" ");
   const [filters, setFilters] = useState(initial);
-  const [feed, setFeed] = useState<Feed>();
-  const [error, setError] = useState("");
-  const [version, refresh] = useState(0);
+  const [advanced, setAdvanced] = useState(false);
   const [upload, showUpload] = useState(false);
   const [selected, select] = useState("");
   const [page, setPage] = useState(1);
-  const [remote, setRemote] = useState(false);
-  const [newest, setNewest] = useState(false);
-  const [busy, setBusy] = useState(true);
-  const force = useRef(false);
-  const role = filters.role
-    .replace(/\beditors\b/gi, "editor")
-    .replace(/\bjobs?\b/gi, "")
-    .trim();
+  const [sort, setSort] = useState<boolean>();
+  const newest = sort ?? !ranking;
+  const query = useMemo(() => ({
+    ...filters,
+    role: filters.role.replace(/\beditors\b/gi, "editor").replace(/\bjobs?\b/gi, "").trim(),
+    location: filters.location.trim(),
+    resumeText: ranking,
+    level: level || filters.experience, page, remote, newest,
+  }), [filters, ranking, level, page, remote, newest]);
+  const { feed, busy, error, refresh, lastFeed } = useJobFeed(query, search);
+  const results = feed?.jobs ?? [];
+  const job = results.find((j) => j.apply === selected) ?? results[0];
+  const pages = feed ? Math.max(1, Math.ceil(feed.total / feed.pageSize)) : 1;
+  const active = Object.values(filters).filter(Boolean).length;
+  const advancedCount = [filters.experience, filters.category, filters.company, filters.type, filters.keyword,
+    filters.mode === "Remote" ? "" : filters.mode].filter(Boolean).length;
+
+  function goTo(next: number) {
+    select("");
+    setPage(next);
+  }
+  function update(next: typeof initial) {
+    setFilters(next);
+    goTo(1);
+  }
+  function change(key: keyof typeof filters, value: string) {
+    update({ ...filters, [key]: value });
+  }
+  function switchView(next: string) {
+    if (next === view) return;
+    window.history.replaceState(null, "", next ? "/jobs?view=" + next : "/jobs");
+    const { role, location } = filters;
+    update(remote || next === "remote" ? { ...initial, role, location } : { ...filters, type: "", experience: "" });
+    setAdvanced(false);
+  }
   const linkedIn = new URLSearchParams({
-    keywords: [filters.role, filters.keyword].filter(Boolean).join(" "),
+    keywords: [filters.role, filters.keyword, filters.company].filter(Boolean).join(" "),
     location: filters.location || "India",
   });
-  if (filters.mode || remote)
-    linkedIn.set(
-      "f_WT",
-      remote || filters.mode === "Remote"
-        ? "2"
-        : filters.mode === "Hybrid"
-          ? "3"
-          : "1",
-    );
-  if (filters.level === "Fresher") linkedIn.set("f_E", "1,2");
-  useEffect(() => {
-    if (remote || !role) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const token = await auth.currentUser?.getIdToken();
-        const response = await fetch(
-          process.env.NEXT_PUBLIC_API_URL + "/api/job-match/search",
-          {
-            method: "POST",
-            signal: controller.signal,
-            headers: {
-              Authorization: "Bearer " + token,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              role,
-              remote: true,
-              location: filters.location,
-            }),
-          },
-        );
-        if (response.ok && !controller.signal.aborted)
-          setDirectoryCount((await response.json()).total);
-      } catch {
-        /* The remote directory is optional. */
-      }
-    }, 600);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [role, remote, filters.location]);
-  const [applications, setApplications] = useState<Record<string, Application>>(
-    {},
-  );
-  const [trackingErrors, setTrackingErrors] = useState<Set<string>>(new Set());
+  if (filters.mode || remote) linkedIn.set("f_WT", remote || filters.mode === "Remote" ? "2" : filters.mode === "Hybrid" ? "3" : "1");
+  if (internships) linkedIn.set("f_JT", "I");
+  if (level === "Fresher") linkedIn.set("f_E", "1,2");
 
   useEffect(() => {
-    const controller = new AbortController();
-    async function loadHistory() {
-      const token = await auth.currentUser?.getIdToken();
-      const response = await fetch(
-        process.env.NEXT_PUBLIC_API_URL + "/api/job-match/applications",
-        {
-          headers: { Authorization: "Bearer " + token },
-          signal: controller.signal,
-        },
-      );
-      if (!response.ok) return;
-      const { applications }: { applications: Application[] } =
-        await response.json();
-      if (!controller.signal.aborted) {
-        const history = Object.fromEntries(
-          applications.map((item) => [item.apply, item]),
-        );
-        setApplications((current) => ({ ...history, ...current }));
-      }
+    if (feed && page > pages) {
+      setPage(pages);
+      select("");
     }
-    void loadHistory().catch(() => {
-      /* History is optional while browsing jobs. */
-    });
+  }, [feed, page, pages]);
+
+  const [applications, setApplications] = useState<Record<string, Application>>({});
+  const [trackingErrors, setTrackingErrors] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ applications: Application[] }>("job-match/applications", undefined, controller.signal)
+      .then(({ applications }) => {
+        if (controller.signal.aborted) return;
+        const history = Object.fromEntries(applications.map((item) => [item.apply, item]));
+        setApplications((current) => ({ ...history, ...current }));
+      })
+      .catch(() => {
+        /* History is optional while browsing jobs. */
+      });
     return () => controller.abort();
   }, []);
 
@@ -198,386 +202,136 @@ export default function Jobs() {
     }
   }
 
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") refresh((v) => v + 1);
-    }, 120_000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      setError("");
-      setBusy(true);
-      const refresh = force.current;
-      force.current = false;
-      try {
-        const token = await auth.currentUser?.getIdToken();
-        const response = await fetch(
-          process.env.NEXT_PUBLIC_API_URL + "/api/job-match/search",
-          {
-            method: "POST",
-            signal: controller.signal,
-            headers: {
-              Authorization: "Bearer " + token,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              resumeText: ranking,
-              ...filters,
-              role,
-              page,
-              remote,
-              newest,
-              refresh,
-            }),
-          },
-        );
-        const data = await response.json();
-        if (!response.ok)
-          throw new Error(data.message || "Could not load jobs.");
-        if (!controller.signal.aborted) {
-          setFeed(data);
-          if (page > 1 && page > Math.ceil(data.total / data.pageSize))
-            setPage(Math.max(1, Math.ceil(data.total / data.pageSize)));
-        }
-      } catch (e) {
-        if (!controller.signal.aborted) {
-          setError(e instanceof Error ? e.message : "Unable to load jobs.");
-          setFeed(undefined);
-        }
-      } finally {
-        if (!controller.signal.aborted) setBusy(false);
-      }
-    }
-    const id = window.setTimeout(load, force.current ? 0 : 350);
-    return () => {
-      window.clearTimeout(id);
-      controller.abort();
-    };
-  }, [ranking, role, version, filters, page, remote, newest]);
-
-  const results = feed?.jobs ?? [];
-  const job = results.find((j) => j.apply === selected) ?? results[0];
-  function change(key: keyof typeof filters, value: string) {
-    if (key === "role" || key === "location") setDirectoryCount(undefined);
-    setFilters({ ...filters, [key]: value });
-    select("");
-    setPage(1);
-  }
-
   return (
-    <main className="studio-content px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
-      <header className="banner">
-        <p>
-          <FiBriefcase /> Find jobs
-        </p>
-        <h1>Find your next role</h1>
-        <span>
-          Browse Ashby, Greenhouse and Lever openings alongside recent remote
-          jobs from{" "}
-          <a
-            href="https://himalayas.app"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline"
-          >
-            Himalayas
-          </a>
-          .
-        </span>
+    <main className="studio-content px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Jobs & internships</h1>
+        <button className="inline-flex items-center gap-2 py-2 text-sm font-semibold text-primary-dark"
+          aria-expanded={upload} onClick={() => showUpload(!upload)}>
+          <FiFileText /> {upload ? "Close upload" : resume ? "Change resume" : "Match my resume"}
+        </button>
       </header>
-      <div className="panel my-5 p-5">
-        <div className="mb-4 flex flex-wrap gap-2">
-          {[
-            "Job boards",
-            "Remote directory" +
-              (!remote && role && directoryCount !== undefined
-                ? " · " + directoryCount.toLocaleString()
-                : ""),
-          ].map((label, i) => (
-            <button
-              className="filter-chip"
-              key={label}
-              aria-pressed={remote === Boolean(i)}
-              onClick={() => {
-                setRemote(Boolean(i));
-                setFilters({
-                  ...initial,
-                  role: filters.role,
-                  location: filters.location,
-                });
-                select("");
-                setPage(1);
-              }}
-            >
-              {label}
+      {upload && <div className="panel mb-4 p-4">
+        <ResumeUpload onAnalysisComplete={() => { showUpload(false); setSort(false); goTo(1); }} />
+      </div>}
+      <section aria-label="Search openings" className="panel p-4 sm:px-6 sm:pb-5 sm:pt-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border">
+          <div className="flex justify-between gap-3 text-sm font-semibold max-sm:w-full max-sm:text-[13px] sm:gap-7 sm:text-[15px]">
+            {views.map(([id, label]) => (
+              <button key={id} aria-pressed={view === id} onClick={() => switchView(id)}
+                className="border-b-[3px] border-transparent pb-3 text-ink-soft hover:text-primary-dark aria-pressed:border-primary aria-pressed:text-primary-dark sm:pt-3">
+                {label}
+              </button>
+            ))}
+          </div>
+          <button className="pb-2 text-sm font-semibold text-ink-soft hover:text-primary-dark aria-pressed:text-primary-dark max-sm:hidden sm:py-3"
+              aria-pressed={remote} onClick={() => switchView(remote ? "" : "remote")}>
+              {remote ? "Back to all openings" : "Remote directory"}
+          </button>
+        </div>
+        {remote && <p className="mb-3 text-sm text-ink-soft">Search remote jobs by role and country on{" "}
+          <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer" className="underline">Himalayas</a>.
+        </p>}
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto]">
+          <div className="relative">
+            <FiSearch className="absolute top-1/2 left-4 -translate-y-1/2 text-ink-soft" aria-hidden />
+            <input type="search" aria-label="Role or company" placeholder={internships ? "Search internships or companies" : "Search by role or company"}
+              className="h-12 w-full border border-border bg-canvas pr-3 pl-11 text-sm" maxLength={200}
+              value={filters.role} onChange={(e) => change("role", e.target.value)} />
+          </div>
+          <div className="relative">
+            <FiMapPin className="absolute top-1/2 left-4 -translate-y-1/2 text-ink-soft" aria-hidden />
+            <input type="search" aria-label={remote ? "Country" : "Location"} placeholder={remote ? "Country" : "City or country"}
+              className="h-12 w-full border border-border bg-canvas pr-3 pl-11 text-sm" maxLength={200}
+              value={filters.location} onChange={(e) => change("location", e.target.value)} />
+          </div>
+          {!remote && <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-5 text-sm font-semibold aria-expanded:bg-primary-soft aria-expanded:text-primary-dark"
+            aria-expanded={advanced} aria-controls="more-filters" onClick={() => setAdvanced(!advanced)}>
+            <FiSliders /> More filters {advancedCount > 0 && "("+advancedCount+")"}
+          </button>}
+        </div>
+        {!remote && <div id="more-filters" hidden={!advanced}>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label>Skill or keyword
+              <input placeholder="Python" maxLength={200} value={filters.keyword} onChange={(e) => change("keyword", e.target.value)} />
+            </label>
+            {!level && <label>Experience
+              <select value={filters.experience} onChange={(e) => change("experience", e.target.value)}>
+                <option value="">All</option><option>Senior</option>
+              </select>
+            </label>}
+            {(["category", "mode", "type", "company"] as const).map((key) => {
+              if (internships && key === "type") return null;
+              const options = key === "category" ? ["Technical", "Non-technical"] :
+                  key === "mode" ? ["Remote", "Hybrid", "On-site"] :
+                  lastFeed?.filters?.[key] ?? [];
+              return <label key={key}>
+                {{ category: "Field", mode: "Workplace", type: "Job type", company: "Employer" }[key]}
+                <select value={filters[key]} onChange={(e) => change(key, e.target.value)}>
+                  <option value="">All</option>
+                  {filters[key] && !options.includes(filters[key]) && <option>{filters[key]}</option>}
+                  {options.map((v) => <option key={v}>{v}</option>)}
+                </select>
+              </label>;
+            })}
+          </div>
+          <p className="mt-3 text-xs text-ink-soft">Field and experience are estimated from each listing.</p>
+        </div>}
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm font-semibold">
+          {!remote && ([
+            ["location", "India"], ["mode", "Remote"], ["role", profile.targetRole]
+          ] as const).map(([k, v]) => v && (
+            <button key={k} className="filter-chip inline-flex items-center gap-2" aria-pressed={filters[k] === v}
+              onClick={() => change(k, filters[k] === v ? "" : v)}>
+              {v} {filters[k] === v && <FiX aria-hidden/>}
             </button>
           ))}
-          <a
-            className="filter-chip inline-flex items-center gap-2 sm:ml-auto"
-            href={"https://www.linkedin.com/jobs/search/?" + linkedIn}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <button className="py-2 text-xs text-primary-dark sm:hidden" onClick={() => switchView(remote ? "" : "remote")}>
+            {remote ? "Back to all openings" : "Remote directory"}
+          </button>
+          {active > 0 && <button className="px-2 py-2 text-primary-dark" onClick={() => update(initial)}>Clear filters</button>}
+          <a className="ml-auto inline-flex items-center gap-1 py-2 text-xs text-ink-soft hover:text-primary-dark sm:text-sm"
+            href={"https://www.linkedin.com/jobs/search/?" + linkedIn} target="_blank" rel="noopener noreferrer">
             Search LinkedIn <FiArrowUpRight />
           </a>
         </div>
-        <form
-          className={
-            remote
-              ? "grid gap-3 sm:grid-cols-2"
-              : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-          }
-          onSubmit={(e) => e.preventDefault()}
-        >
-          {(["role", "location", "keyword"] as const)
-            .filter((key) => !remote || key !== "keyword")
-            .map((key) => (
-              <label key={key}>
-                {
-                  {
-                    role: remote ? "Search remote jobs" : "Role or company",
-                    location: remote ? "Country" : "Location",
-                    keyword: "Skill or keyword",
-                  }[key]
-                }
-                <input
-                  placeholder={
-                    {
-                      role: "Editor, software engineer…",
-                      location: remote ? "India" : "City or country",
-                      keyword: "Python",
-                    }[key]
-                  }
-                  maxLength={200}
-                  value={filters[key]}
-                  onChange={(e) => change(key, e.target.value)}
-                />
-              </label>
-            ))}
-          {!remote &&
-            (["level", "category", "mode", "type", "company"] as const).map(
-              (key) => (
-                <label key={key}>
-                  {
-                    {
-                      level: "Experience",
-                      category: "Field",
-                      mode: "Workplace",
-                      type: "Job type",
-                      company: "Employer",
-                    }[key]
-                  }
-                  <select
-                    value={filters[key]}
-                    onChange={(e) => change(key, e.target.value)}
-                  >
-                    <option value="">All</option>
-                    {(key === "level"
-                      ? ["Fresher", "Internship", "Senior"]
-                      : key === "category"
-                        ? ["Technical", "Non-technical"]
-                        : key === "mode"
-                          ? ["Remote", "Hybrid", "On-site"]
-                          : (feed?.filters?.[key] ?? [])
-                    ).map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </label>
-              ),
-            )}
-        </form>
-        {!remote && (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {profile.targetRole && (
-              <button
-                className="filter-chip"
-                aria-pressed={filters.role === profile.targetRole}
-                onClick={() =>
-                  change(
-                    "role",
-                    filters.role === profile.targetRole
-                      ? ""
-                      : profile.targetRole,
-                  )
-                }
-              >
-                {profile.targetRole}
-              </button>
-            )}
-            {(
-              [
-                ["location", "India"],
-                ["level", "Fresher"],
-                ["level", "Internship"],
-                ["mode", "Remote"],
-                ["mode", "Hybrid"],
-                ["category", "Technical"],
-                ["category", "Non-technical"],
-              ] as const
-            ).map(([k, v]) => (
-              <button
-                key={v}
-                className="filter-chip"
-                aria-pressed={filters[k] === v}
-                onClick={() => change(k, filters[k] === v ? "" : v)}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-        )}
-        <p className="mt-3 text-xs text-ink-soft">
-          {remote
-            ? "The full Himalayas directory searches by role and country."
-            : "Field and experience are estimated from listings. Try the remote directory for a wider keyword search."}
-        </p>
-        <div className="mt-5 flex flex-wrap items-center gap-4 text-sm font-semibold">
-          <button className="action" onClick={() => showUpload(!upload)}>
-            <FiFileText />
-            {upload
-              ? "Close upload"
-              : resume
-                ? "Change resume"
-                : "Upload resume for matches"}
-          </button>
-          {resume && (
-            <button
-              onClick={() => {
-                setResume("");
-                setPage(1);
-              }}
-            >
-              Clear resume
-            </button>
-          )}
-          <button
-            onClick={() => {
-              setFilters(initial);
-              setDirectoryCount(undefined);
-              select("");
-              setPage(1);
-            }}
-          >
-            Reset filters
-          </button>
-          <button
-            className="flex items-center gap-2 text-primary-dark sm:ml-auto"
-            disabled={busy}
-            onClick={() => {
-              force.current = true;
-              refresh((v) => v + 1);
-            }}
-          >
-            <FiRefreshCw className={busy ? "animate-spin" : ""} /> Refresh
-          </button>
+      </section>
+      {ranking && <p className="mt-3 text-sm text-ink-soft">Matching against {resume ? "your resume" : "your profile skills"}.
+        {resume && <button className="ml-2 font-semibold text-primary-dark" onClick={() => { setResume(""); setSort(undefined); goTo(1); }}>Clear resume</button>}
+      </p>}
+      <div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-soft">
+        <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {feed ? <>
+            <strong className="text-base text-ink">{feed.total.toLocaleString()} {internships ? "internship" : "opening"}{feed.total !== 1 && "s"}</strong>
+            <span className="inline-flex items-center gap-2 text-xs">
+              <span className={error ? "size-2 rounded-full bg-amber-500" : "size-2 rounded-full bg-emerald-500"} />
+              Checked {new Date(feed.updated).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · Auto-refresh every minute
+            </span>
+          </> : busy && "Checking job boards…"}
         </div>
-        {upload && (
-          <div className="mt-5">
-            <ResumeUpload
-              onAnalysisComplete={() => {
-                showUpload(false);
-                setPage(1);
-              }}
-            />
-          </div>
-        )}
-        {ranking && (
-          <p className="mt-4 text-sm text-slate-600">
-            Matching against {resume ? "your resume" : "your profile skills"}.
-            Named skills count for 80% and role terms for 20%. A single
-            available category counts for 100%.
-          </p>
-        )}
-      </div>
-      <div className="my-5 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
-        <div
-          role="status"
-          className="flex flex-wrap items-center gap-x-5 gap-y-1.5"
-        >
-          {error ? (
-            <span className="text-red-700">{error}</span>
-          ) : busy ? (
-            "Checking job boards…"
-          ) : (
-            feed && (
-              <>
-                <strong className="text-base text-ink">
-                  {feed.total.toLocaleString()}{" "}
-                  {feed.total === 1 ? "opening" : "openings"}
-                </strong>
-                {feed.filters && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <FiLayers />
-                    {feed.filters.company.length} employers in feed
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1.5">
-                  <FiClock />
-                  Checked{" "}
-                  {new Date(feed.updated).toLocaleTimeString([], {
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
-                </span>
-                {feed.partial && (
-                  <span className="text-amber-800">
-                    Some boards are temporarily unavailable.
-                  </span>
-                )}
-              </>
-            )
-          )}
-        </div>
-        {!remote && (
-          <select
-            aria-label="Sort openings"
-            className="max-w-48 rounded-xl border border-border bg-white px-3 py-2 font-semibold text-ink sm:ml-auto"
-            value={String(newest)}
-            onChange={(e) => {
-              setNewest(e.target.value === "true");
-              setPage(1);
-              select("");
-            }}
-          >
-            <option value="false">
-              {ranking ? "Best matches" : "Employer mix"}
-            </option>
-            <option value="true">Newest first</option>
-          </select>
-        )}
-        {feed && (page > 1 || feed.total > feed.pageSize) && (
+        <button className="inline-flex min-h-10 items-center gap-2 font-semibold text-primary-dark disabled:opacity-60" disabled={busy} onClick={refresh}>
+          <FiRefreshCw className={busy ? "animate-spin" : ""} /> {error ? "Retry" : "Refresh"}
+        </button>
+        {!remote && <select aria-label="Sort openings" className="ml-auto max-w-48 border border-border bg-white px-3 py-2 font-semibold text-ink"
+          value={String(newest)} onChange={(e) => {setSort(e.target.value === "true"); goTo(1);}}>
+          <option value="true">Newest first</option>
+          <option value="false">{ranking ? "Best matches" : "Employer mix"}</option>
+        </select>}
+        {feed && pages > 1 && (
           <div className="pagination flex items-center gap-3 font-semibold">
-            <button
-              className="disabled:opacity-40"
-              disabled={busy || page === 1}
-              onClick={() => {
-                select("");
-                setPage(page - 1);
-              }}
-            >
+            <button className="disabled:opacity-40" disabled={busy || page === 1} onClick={() => goTo(page-1)}>
               <FiChevronLeft /> Previous
             </button>
-            <span>
-              Page {page} of{" "}
-              {Math.max(page, Math.ceil(feed.total / feed.pageSize))}
-            </span>
-            <button
-              className="disabled:opacity-40"
-              disabled={busy || page * feed.pageSize >= feed.total}
-              onClick={() => {
-                select("");
-                setPage(page + 1);
-              }}
-            >
+            <span>Page {page} of {pages}</span>
+            <button className="disabled:opacity-40" disabled={busy || page >= pages} onClick={() => goTo(page+1)}>
               Next <FiChevronRight />
             </button>
           </div>
         )}
       </div>
+      {(error || feed?.partial) && <p role="status" className="mb-4 text-sm text-amber-800">
+        {error ? feed ? "Refresh failed. Showing the last results while we retry." : error : "Some job boards are temporarily unavailable."}
+      </p>}
       {busy && !feed && (
         <div className="grid gap-4 md:grid-cols-[2fr_3fr]" aria-hidden>
           <div className="grid gap-3">
@@ -600,38 +354,30 @@ export default function Jobs() {
       {feed && !job && !busy && (
         <div className="panel px-5 py-12 text-center">
           <FiBriefcase className="mx-auto mb-3 text-2xl text-primary-dark" />
-          <h2 className="text-lg font-bold">No matching openings</h2>
+          <h2 className="text-lg font-bold">{internships ? "No matching internships" : "No matching openings"}</h2>
           <p className="mt-2 text-sm text-ink-soft">
-            Try a broader role or location, or reset the filters.
+            {active ? "Try a broader role or location." : "We’ll check again in a minute."}
           </p>
-          {!remote && role && (
-            <button
-              className="action mt-5"
-              onClick={() => {
-                setRemote(true);
-                setFilters({ ...initial, role, location: filters.location });
-                setPage(1);
-                select("");
-              }}
-            >
-              Search remote jobs{" "}
-              {directoryCount
-                ? "(" + directoryCount.toLocaleString() + ")"
-                : ""}
-            </button>
-          )}
+          <div className="mt-4 flex flex-wrap justify-center gap-3">
+            {active > 0 && <button className="action" onClick={() => update(initial)}>
+              {internships ? "See all internships" : "Clear search"}
+            </button>}
+            {view && <button className="filter-chip" onClick={() => switchView("")}>Search all openings</button>}
+            {!view && <button className="filter-chip" onClick={() => switchView("remote")}>Search remote jobs</button>}
+          </div>
         </div>
       )}
       {job && (
         <div className="grid items-start gap-5 md:grid-cols-[minmax(270px,2fr)_minmax(0,3fr)]">
           <div
             key={page}
-            className="job-list scrollbar-thin grid max-h-[55dvh] gap-3 overflow-y-auto pr-2 md:sticky md:top-24 md:max-h-[calc(100dvh-8rem)]"
+            id="openings" className="job-list scrollbar-thin grid max-h-[60dvh] scroll-mt-24 gap-3 overflow-y-auto pr-2 md:sticky md:top-24 md:max-h-[calc(100dvh-8rem)]"
           >
             {results.map((j) => (
               <button
                 key={j.apply}
                 aria-pressed={j === job}
+                aria-controls="details"
                 className="listing"
                 onClick={() => {
                   select(j.apply);
@@ -660,6 +406,10 @@ export default function Jobs() {
                   </span>
                 )}
                 <JobFacts job={j} compact />
+                <span className="mt-3 flex items-center justify-between gap-2 text-xs text-ink-soft">
+                  {new Date(j.date).toLocaleDateString("en-IN", {day:"numeric",month:"short",year:"numeric"})}
+                  <span className="inline-flex items-center gap-1 font-semibold text-primary-dark">View details <FiChevronRight /></span>
+                </span>
               </button>
             ))}
           </div>
@@ -667,6 +417,14 @@ export default function Jobs() {
             id="details"
             className="panel min-w-0 scroll-mt-24 p-5 sm:p-8"
           >
+            <button className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-primary-dark md:hidden"
+              onClick={() => {
+                const list = document.getElementById("openings");
+                list?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({preventScroll:true});
+                list?.scrollIntoView({block:"start"});
+              }}>
+              <FiChevronLeft /> Back to results
+            </button>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-soft">
               <strong className="text-primary-dark">{job.company}</strong>
               <span className="inline-flex items-center gap-1.5">
@@ -698,7 +456,7 @@ export default function Jobs() {
             </h2>
             <JobFacts job={job} />
             <a
-              className="action my-6 max-sm:w-full"
+              className="action my-4 max-sm:w-full"
               onClick={() => void track(job)}
               onAuxClick={(e) => {
                 if (e.button === 1) void track(job);
@@ -710,7 +468,7 @@ export default function Jobs() {
               Apply at {job.company} <FiArrowUpRight />
             </a>
             <button
-              className="filter-chip sm:ml-3"
+              className="filter-chip max-sm:mb-4 max-sm:w-full sm:ml-3"
               onClick={() => {
                 setDescription(job.description.slice(0, 40000));
                 router.push("/job-match");
@@ -757,7 +515,7 @@ export default function Jobs() {
               </div>
             )}
             <h3 className="mb-3 border-t border-border pt-6 text-lg font-bold">
-              Job description
+              {internships ? "About the internship" : "Job description"}
             </h3>
             <p className="whitespace-pre-line text-[15px] leading-7 wrap-anywhere text-slate-700">
               {job.description}

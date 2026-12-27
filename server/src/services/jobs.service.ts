@@ -15,7 +15,7 @@ type IndexedJob = Listing &
 export function classify(job: Listing) {
   const { title, description } = job;
   const internship =
-    /\b(interns?|internships?|apprentice|co-op)\b/i.test(title) ||
+    /\b(interns?|internships?|apprentice(?:ship)?s?|co[- ]op)\b/i.test(title) ||
     job.type === "Internship";
   const senior =
     /\b(senior|sr|staff|principal|head|lead|director|vp|manager|architect)\b/i.test(
@@ -60,7 +60,7 @@ export function classify(job: Listing) {
   };
 }
 
-const ttl = 120_000;
+const ttl = 60_000;
 async function refresh() {
   const batches = await Promise.allSettled(boardRequests());
   const unique = new Map<string, IndexedJob>();
@@ -156,14 +156,15 @@ export async function searchJobs(resume: string, opts: SearchOptions = {}) {
       partial: false,
     };
   }
-  if (!cached || Date.now() - cached.updated > ttl || opts.refresh) {
+  if (!cached || Date.now() - cached.updated >= ttl || opts.refresh) {
     loading ??= refresh().finally(() => {
       loading = undefined;
     });
     cached = await loading;
   }
   const { updated, partial } = cached;
-  const all = cached.jobs.filter((j) => !j.expires || j.expires > Date.now());
+  const now = Date.now();
+  const all = cached.jobs.filter((j) => !j.expires || j.expires > now);
   const choices = (key: "mode" | "type" | "company") =>
     [...new Set(all.map((j) => j[key]).filter(Boolean))].sort();
   const filters = {
@@ -171,15 +172,19 @@ export async function searchJobs(resume: string, opts: SearchOptions = {}) {
     type: choices("type"),
     company: choices("company"),
   };
-  const query = normalize(opts.role ?? "")
+  const words = normalize(opts.role ?? "")
     .replace(/\beditors\b/g, "editor")
     .replace(/\bjobs?\b/g, "")
     .trim()
     .split(/\s+/);
+  const internTerm = /^intern(?:ship)?s?$/;
+  const wantsInternship = words.some((word) => internTerm.test(word));
+  const query = words.filter((word) => word && !internTerm.test(word));
   const location = normalize(opts.location ?? "");
   const keyword = normalize(opts.keyword ?? "");
   const matches = all.filter(
     (j) =>
+      (!wantsInternship || j.level === "Internship") &&
       (!opts.level ||
         j.level === opts.level ||
         (opts.level === "Fresher" && j.level === "Internship")) &&
@@ -187,7 +192,7 @@ export async function searchJobs(resume: string, opts: SearchOptions = {}) {
       (!opts.company || j.company === opts.company) &&
       (!opts.mode || j.mode === opts.mode) &&
       (!opts.type || j.type === opts.type) &&
-      (normalize(j.location).includes(location) ||
+      (!location || normalize(j.location).includes(location) ||
         (location === "india" &&
           /\b(mumbai|pune|hyderabad|bengaluru|chennai|delhi|gurgaon|gurugram|noida|kolkata|ahmedabad)\b/.test(
             normalize(j.location),
@@ -213,12 +218,15 @@ export async function searchJobs(resume: string, opts: SearchOptions = {}) {
   }
   const pageSize = 20;
   const start = (page - 1) * pageSize;
-  const results = rank(matches, resume);
-  if (resume && !opts.newest)
-    results.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  // Only compute scores outside the visible page when they determine order.
+  const results = resume && !opts.newest
+    ? rank(matches, resume)
+        .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+        .slice(start, start + pageSize)
+    : rank(matches.slice(start, start + pageSize), resume);
   return {
-    jobs: results.slice(start, start + pageSize).map(serialize),
-    total: results.length,
+    jobs: results.map(serialize),
+    total: matches.length,
     pageSize,
     filters,
     partial,

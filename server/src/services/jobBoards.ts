@@ -1,6 +1,7 @@
 import { decodeHTML } from "entities";
 
 const ashby = {
+  atlys: "Atlys",
   zapier: "Zapier",
   lovable: "Lovable",
   granola: "Granola",
@@ -20,10 +21,10 @@ const ashby = {
   openai: "OpenAI",
 };
 const greenhouse = {
+  rubrik: "Rubrik",
   slice: "slice",
   groww: "Groww",
   canonical: "Canonical",
-  coursera: "Coursera",
   gitlab: "GitLab",
   grafanalabs: "Grafana Labs",
   reddit: "Reddit",
@@ -36,8 +37,15 @@ const greenhouse = {
   coinbase: "Coinbase",
   databricks: "Databricks",
 };
-const lever = { cred: "CRED", paytm: "Paytm", coupa: "Coupa" };
+const lever = {
+  cred: "CRED",
+  paytm: "Paytm",
+  coupa: "Coupa",
+  fampay: "FamPay",
+  zeta: "Zeta",
+};
 const customBoards: Record<string, [string, string]> = {
+  rubrik: ["www.rubrik.com", "/company/careers/departments/job."],
   slice: ["slice.careers", "/careers-listing"],
   stripe: ["stripe.com", "/jobs/search"],
   airbnb: ["careers.airbnb.com", "/positions/"],
@@ -148,8 +156,8 @@ function jobType(value = "") {
   return value;
 }
 
-async function read<T>(url: string): Promise<T> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(9_000) });
+async function read<T>(url: string, timeout = 9_000): Promise<T> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
   if (!response.ok) throw new Error("Job board unavailable");
   return response.json();
 }
@@ -248,6 +256,7 @@ async function loadLever([slug, company]: [string, string]): Promise<
 > {
   const jobs = await read<LeverJob[]>(
     "https://api.lever.co/v0/postings/" + slug + "?mode=json",
+    15_000,
   );
   return jobs
     .filter((p) => p.text && p.categories && Number.isFinite(p.createdAt))
