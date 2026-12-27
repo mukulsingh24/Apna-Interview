@@ -111,10 +111,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     () =>
       onAuthStateChanged(auth, (u) => {
         setUser(u);
-        if (!u)
-          router.replace(
-            "/login?next=" + encodeURIComponent(window.location.pathname),
-          );
+        if (!u) {
+          const { pathname, search } = window.location;
+          const next =
+            pathname === "/jobs" &&
+            new URLSearchParams(search).get("view") === "internships"
+              ? "/jobs?view=internships"
+              : pathname;
+          router.replace("/login?next=" + encodeURIComponent(next));
+        }
       }),
     [router],
   );

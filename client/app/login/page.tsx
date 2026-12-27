@@ -28,6 +28,7 @@ export default function Login() {
     router.replace(
       [
         "/jobs",
+        "/jobs?view=internships",
         "/job-match",
         "/resume-analysis",
         "/interview",

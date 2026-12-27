@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test scripts/voice-turn.test.mjs",
+    "test": "node --test scripts/*.test.mjs",
     "lint": "eslint && node scripts/check-copy.mjs"
   },
   "dependencies": {

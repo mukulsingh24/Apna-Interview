@@ -3,9 +3,13 @@ import { useEffect, useRef, useState } from "react";
 const interval = 60_000;
 
 // Keep the last successful response only while the search is unchanged.
-export function useJobFeed<Query, Feed>(
+export function useJobFeed<Query extends object, Feed>(
   query: Query,
-  search: (query: Query, refresh: boolean, signal: AbortSignal) => Promise<Feed>,
+  search: (
+    query: Query,
+    refresh: boolean,
+    signal: AbortSignal,
+  ) => Promise<Feed>,
 ) {
   const [result, setResult] = useState<{
     query: Query;
@@ -38,7 +42,10 @@ export function useJobFeed<Query, Feed>(
             query,
             feed: last?.query === query ? last.feed : undefined,
             busy: false,
-            error: error instanceof Error ? error.message : "Couldn’t load openings.",
+            error:
+              error instanceof Error
+                ? error.message
+                : "Couldn’t load openings.",
           }));
       } finally {
         loading = false;

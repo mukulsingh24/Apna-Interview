@@ -192,7 +192,8 @@ export async function searchJobs(resume: string, opts: SearchOptions = {}) {
       (!opts.company || j.company === opts.company) &&
       (!opts.mode || j.mode === opts.mode) &&
       (!opts.type || j.type === opts.type) &&
-      (!location || normalize(j.location).includes(location) ||
+      (!location ||
+        normalize(j.location).includes(location) ||
         (location === "india" &&
           /\b(mumbai|pune|hyderabad|bengaluru|chennai|delhi|gurgaon|gurugram|noida|kolkata|ahmedabad)\b/.test(
             normalize(j.location),
@@ -219,11 +220,12 @@ export async function searchJobs(resume: string, opts: SearchOptions = {}) {
   const pageSize = 20;
   const start = (page - 1) * pageSize;
   // Only compute scores outside the visible page when they determine order.
-  const results = resume && !opts.newest
-    ? rank(matches, resume)
-        .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
-        .slice(start, start + pageSize)
-    : rank(matches.slice(start, start + pageSize), resume);
+  const results =
+    resume && !opts.newest
+      ? rank(matches, resume)
+          .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+          .slice(start, start + pageSize)
+      : rank(matches.slice(start, start + pageSize), resume);
   return {
     jobs: results.map(serialize),
     total: matches.length,

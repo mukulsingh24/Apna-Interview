@@ -6,6 +6,7 @@ import {
   FiMessageSquare,
   FiFileText,
   FiBriefcase,
+  FiBookOpen,
   FiGrid,
 } from "react-icons/fi";
 import { useEffect, useState } from "react";
@@ -28,9 +29,15 @@ const tools = [
   },
   {
     name: "Find jobs",
-    copy: "Explore internships, graduate roles and more.",
+    copy: "Explore graduate roles and experienced positions.",
     href: "/jobs",
     icon: FiBriefcase,
+  },
+  {
+    name: "Internships",
+    copy: "Find internships by role, company or location.",
+    href: "/jobs?view=internships",
+    icon: FiBookOpen,
   },
   {
     name: "Interview",
@@ -78,7 +85,7 @@ export default function Dashboard() {
           </Link>
         </div>
       </div>
-      <div className="mt-5 grid gap-4 md:grid-cols-3">
+      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {tools.map(({ name, href, icon: Icon, copy }) => (
           <Link href={href} className="panel p-6" key={name}>
             <div className="flex items-center justify-between">
