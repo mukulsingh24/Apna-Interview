@@ -33,6 +33,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 # misc
+/Apna Interview Guide.docx
 .DS_Store
 *.pem
 
