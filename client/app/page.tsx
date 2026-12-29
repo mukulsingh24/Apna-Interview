@@ -73,9 +73,6 @@ export default function Home() {
       <main>
         <section className="intro">
           <div>
-            <p className="kicker">
-              <span /> Voice interview practice
-            </p>
             <h1>
               Get ready for
               <br />
