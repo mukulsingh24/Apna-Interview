@@ -56,7 +56,7 @@ export const analyzeJobMatch = async (req: AuthRequest, res: Response) => {
   } catch (err) {
     if (err instanceof InvalidDocument)
       return res.status(422).json({ message: err.message });
-    console.error("JOB MATCH ERROR:", err);
+    console.error("JOB MATCH ERROR");
 
     return res.status(500).json({
       success: false,
@@ -87,8 +87,8 @@ export const getJobMatchHistory = async (req: AuthRequest, res: Response) => {
       success: true,
       history: history.map(unpackReport),
     });
-  } catch (err) {
-    console.error("JOB MATCH HISTORY ERROR:", err);
+  } catch {
+    console.error("JOB MATCH HISTORY ERROR");
 
     return res.status(500).json({
       success: false,

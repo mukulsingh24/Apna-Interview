@@ -1,3 +1,4 @@
+import { perUserLimit } from "../middleware/rateLimit.js";
 import { searchJobs } from "../services/jobs.service.js";
 import { validListing } from "../services/jobBoards.js";
 import prisma from "../config/prisma.js";
@@ -11,7 +12,7 @@ import { verifyFirebaseToken } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
 
-router.post("/analyze", verifyFirebaseToken, analyzeJobMatch);
+router.post("/analyze", verifyFirebaseToken, perUserLimit(90), analyzeJobMatch);
 
 router.get("/history", verifyFirebaseToken, getJobMatchHistory);
 
@@ -81,50 +82,60 @@ router.patch(
   },
 );
 
-router.post("/search", verifyFirebaseToken, async (req, res) => {
-  const resume = req.body?.resumeText ?? "";
-  if (typeof resume !== "string" || resume.length > 100000) {
-    return res.status(400).json({ message: "Please use a shorter resume." });
-  }
-  res.set("Cache-Control", "private, no-store");
-  try {
-    const { page = 1, refresh, remote, newest, ...filters } = req.body ?? {};
-    if (
-      !Number.isInteger(page) ||
-      page < 1 ||
-      page > 10000 ||
-      [
-        "role",
-        "location",
-        "keyword",
-        "mode",
-        "type",
-        "company",
-        "category",
-        "level",
-      ].some(
-        (key) =>
-          filters[key] !== undefined &&
-          (typeof filters[key] !== "string" || filters[key].length > 200),
+const refreshLimit = perUserLimit(5);
+router.post(
+  "/search",
+  verifyFirebaseToken,
+  perUserLimit(90),
+  (req, res, next) => {
+    if (req.body?.refresh === true) return refreshLimit(req, res, next);
+    next();
+  },
+  async (req, res) => {
+    const resume = req.body?.resumeText ?? "";
+    if (typeof resume !== "string" || resume.length > 100000) {
+      return res.status(400).json({ message: "Please use a shorter resume." });
+    }
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const { page = 1, refresh, remote, newest, ...filters } = req.body ?? {};
+      if (
+        !Number.isInteger(page) ||
+        page < 1 ||
+        page > 10000 ||
+        [
+          "role",
+          "location",
+          "keyword",
+          "mode",
+          "type",
+          "company",
+          "category",
+          "level",
+        ].some(
+          (key) =>
+            filters[key] !== undefined &&
+            (typeof filters[key] !== "string" || filters[key].length > 200),
+        )
       )
-    )
-      return res
-        .status(400)
-        .json({ message: "Invalid page or search filters." });
-    res.json(
-      await searchJobs(resume.trim(), {
-        ...filters,
-        page,
-        refresh: refresh === true,
-        remote: remote === true,
-        newest: newest === true,
-      }),
-    );
-  } catch {
-    res
-      .status(503)
-      .json({ message: "Job boards are unavailable. Please retry shortly." });
-  }
-});
+        return res
+          .status(400)
+          .json({ message: "Invalid page or search filters." });
+      res.json(
+        await searchJobs(resume.trim(), {
+          ...filters,
+          page,
+          refresh: refresh === true,
+          remote: remote === true,
+          newest: newest === true,
+        }),
+      );
+    } catch {
+      res
+        .status(503)
+        .json({ message: "Job boards are unavailable. Please retry shortly." });
+    }
+  },
+);
 
 export default router;

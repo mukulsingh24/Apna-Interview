@@ -79,8 +79,8 @@ export const chatWithCareerCoach = async (req: AuthRequest, res: Response) => {
     });
 
     return res.status(200).json({ success: true, reply });
-  } catch (error) {
-    console.error("CAREER COACH ERROR:", error);
+  } catch {
+    console.error("CAREER COACH ERROR");
     return res.status(500).json({
       success: false,
       message: "Interview AI is unavailable right now. Please try again.",

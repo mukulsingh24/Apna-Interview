@@ -1,4 +1,3 @@
-```gitignore
 # dependencies
 node_modules/
 client/node_modules/
@@ -14,10 +13,18 @@ build/
 dist/
 
 # environment files
-.env
-.env.*
-client/.env*
-server/.env*
+.env*
+!.env.example
+*.dpapi
+*.key
+*.p12
+*.pfx
+*.jks
+*.local.json
+*firebase-adminsdk*.json
+serviceAccount*.json
+service-account*.json
+*.tfstate*
 
 # logs
 npm-debug.log*
@@ -43,17 +50,4 @@ next-env.d.ts
 
 # coverage
 coverage/
-```
 confidential*
-
-# Safe, documented configuration templates must remain versioned.
-!.env.example
-!server/.env.example
-!client/.env.example
-
-.vercel
-.env*
-
-!.env.example
-!server/.env.example
-!client/.env.example

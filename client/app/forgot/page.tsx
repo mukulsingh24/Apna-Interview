@@ -1,4 +1,5 @@
 "use client";
+import { FirebaseError } from "firebase/app";
 import Link from "next/link";
 import { auth } from "../firebase/firebase";
 import AuthShell from "@/components/AuthShell";
@@ -19,7 +20,10 @@ export default function ForgotPassword() {
       await sendPasswordResetEmail(auth, email);
       setSent(true);
     } catch (err) {
-      console.error(err);
+      if (err instanceof FirebaseError && err.code === "auth/user-not-found") {
+        setSent(true);
+        return;
+      }
       setError("Failed to send reset link.");
     }
   };
@@ -49,7 +53,7 @@ export default function ForgotPassword() {
         />
         {sent && (
           <p role="status" className="mt-3 text-primary-dark">
-            Check your inbox for the reset link.
+            If an account exists for this email, check your inbox for a reset link.
           </p>
         )}
         {error && (

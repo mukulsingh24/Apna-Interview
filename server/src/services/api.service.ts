@@ -4,8 +4,13 @@ import { Groq } from "groq-sdk";
 
 dotenv.config();
 
+// Older local setups used API_KEY. Never forward an unrelated service's key.
+const groqKey = () =>
+  process.env.GROQ_API_KEY ??
+  (process.env.API_KEY?.startsWith("gsk_") ? process.env.API_KEY : undefined);
+
 const getGroq = () => {
-  const apiKey = process.env.GROQ_API_KEY ?? process.env.API_KEY;
+  const apiKey = groqKey();
 
   if (!apiKey) {
     throw new Error(
@@ -13,12 +18,12 @@ const getGroq = () => {
     );
   }
 
-  return new Groq({ apiKey });
+  return new Groq({ apiKey, timeout: 20000, maxRetries: 0 });
 };
 
 const model = process.env.GROQ_MODEL ?? "openai/gpt-oss-20b";
 
-const hasGroq = () => Boolean(process.env.GROQ_API_KEY ?? process.env.API_KEY);
+const hasGroq = () => Boolean(groqKey());
 const geminiModel = process.env.GEMINI_MODEL ?? "gemini-flash-lite-latest";
 const hasGemini = () => Boolean(process.env.GEMINI_API_KEY);
 
@@ -1050,12 +1055,10 @@ export const generateCareerCoachReply = async (
         })),
         temperature: 0.45,
         maxOutputTokens: 700,
+        signal: AbortSignal.timeout(20000),
       });
-    } catch (error) {
-      console.warn(
-        "Gemini career coach unavailable; using local coach response.",
-        error,
-      );
+    } catch {
+      console.warn("Gemini career coach unavailable. Using local guidance.");
     }
   }
 

@@ -25,8 +25,7 @@ export default function Register() {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
       router.push("/dashboard");
-    } catch (err) {
-      console.error(err);
+    } catch {
       setError("Google signup failed.");
     }
   };
@@ -55,8 +54,7 @@ export default function Register() {
         displayName: username.trim(),
       });
       router.push("/dashboard");
-    } catch (err: unknown) {
-      console.log(err);
+    } catch {
       setError("Something went wrong.");
     } finally {
       setLoading(false);

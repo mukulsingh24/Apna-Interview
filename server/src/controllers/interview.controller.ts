@@ -71,8 +71,8 @@ export const startInterview = async (req: AuthRequest, res: Response) => {
       success: true,
       session,
     });
-  } catch (err) {
-    console.error("INTERVIEW START ERROR:", err);
+  } catch {
+    console.error("INTERVIEW START ERROR");
 
     return res.status(500).json({
       success: false,
@@ -392,8 +392,8 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
       session: updatedSession,
       evaluation,
     });
-  } catch (err) {
-    console.error("INTERVIEW COMPLETE ERROR:", err);
+  } catch {
+    console.error("INTERVIEW COMPLETE ERROR");
 
     return res.status(500).json({
       success: false,
@@ -475,8 +475,8 @@ export const getInterviewHistory = async (req: AuthRequest, res: Response) => {
           session.feedback,
       })),
     });
-  } catch (err) {
-    console.error("INTERVIEW HISTORY ERROR:", err);
+  } catch {
+    console.error("INTERVIEW HISTORY ERROR");
 
     return res.status(500).json({
       success: false,

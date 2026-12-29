@@ -28,8 +28,8 @@ router.get("/", async (req: AuthRequest, res) => {
       success: true,
       analyses: analyses.map(unpackReport),
     });
-  } catch (error) {
-    console.error("Fetch resume analysis error:", error);
+  } catch {
+    console.error("Fetch resume analysis error");
 
     return res.status(500).json({
       success: false,
@@ -56,8 +56,8 @@ router.get("/latest", async (req: AuthRequest, res) => {
       success: true,
       analysis: analysis && unpackReport(analysis),
     });
-  } catch (error) {
-    console.error("Fetch latest resume analysis error:", error);
+  } catch {
+    console.error("Fetch latest resume analysis error");
 
     return res.status(500).json({
       success: false,

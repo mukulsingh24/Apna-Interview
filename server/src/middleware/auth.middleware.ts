@@ -15,14 +15,13 @@ export const verifyFirebaseToken = async (
   try {
     const authorization = req.headers.authorization;
 
-    if (!authorization?.startsWith("Bearer ")) {
+    const token = authorization?.match(/^Bearer ([^\s,]+)$/i)?.[1];
+    if (!token) {
       return res.status(401).json({
         success: false,
         message: "Unauthorized.",
       });
     }
-
-    const token = authorization.split("Bearer ")[1];
 
     const decodedToken = await adminAuth.verifyIdToken(token);
 
@@ -31,9 +30,7 @@ export const verifyFirebaseToken = async (
     };
 
     next();
-  } catch (error) {
-    console.error("Authentication error:", error);
-
+  } catch {
     return res.status(401).json({
       success: false,
       message: "Invalid or expired authentication token.",

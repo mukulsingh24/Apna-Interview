@@ -1,3 +1,4 @@
+import { perUserLimit } from "../middleware/rateLimit.js";
 import {
   InvalidDocument,
   analyzeResumeLocally,
@@ -34,8 +35,8 @@ const previewResume: RequestHandler<
   }
 };
 
-router.post("/preview", previewResume);
-router.post("/upload", parseResume, uploadResume);
+router.post("/preview", perUserLimit(90), previewResume);
+router.post("/upload", perUserLimit(10), parseResume, uploadResume);
 router.get("/history", getResumeHistory);
 
 export default router;

@@ -50,8 +50,7 @@ export default function Login() {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
       goToPage();
-    } catch (err) {
-      console.error(err);
+    } catch {
       setError("Google sign-in failed.");
     }
   };
@@ -59,10 +58,6 @@ export default function Login() {
     setError("");
     if (!email || !password) {
       setError("Please fill all the fields.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters long.");
       return;
     }
     try {
@@ -73,20 +68,18 @@ export default function Login() {
     } catch (err: unknown) {
       if (err instanceof FirebaseError) {
         switch (err.code) {
-          case "auth/user-not-found":
-            setError("No account found with this email.");
-            break;
-
-          case "auth/wrong-password":
-            setError("Incorrect password.");
-            break;
-
           case "auth/invalid-email":
             setError("Invalid email address.");
             break;
 
+          case "auth/too-many-requests":
+            setError("Too many attempts. Please try again later.");
+            break;
+          case "auth/network-request-failed":
+            setError("Check your connection and try again.");
+            break;
           default:
-            setError(err.message);
+            setError("Sign-in failed. Check your email and password.");
         }
       } else {
         setError("Something went wrong.");

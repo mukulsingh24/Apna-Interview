@@ -6,3 +6,14 @@ outputs/**
 **/dist/**
 **/.next/**
 **/node_modules/**
+
+**/*.dpapi
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.local.json
+**/*firebase-adminsdk*.json
+**/serviceAccount*.json
+**/service-account*.json
+**/*.tfstate*

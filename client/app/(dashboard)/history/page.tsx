@@ -181,8 +181,7 @@ export default function HistoryPage() {
         ].sort(recentFirst);
 
         setActivities(combinedActivities);
-      } catch (error) {
-        console.error("Failed to fetch activity history:", error);
+      } catch {
         setError("Failed to load activity history.");
       } finally {
         setLoading(false);

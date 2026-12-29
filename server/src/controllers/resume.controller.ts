@@ -57,7 +57,7 @@ export const uploadResume = async (req: AuthRequest, res: Response) => {
   } catch (err) {
     if (err instanceof InvalidDocument)
       return res.status(422).json({ message: err.message });
-    console.error("ERROR:", err);
+    console.error("Resume upload failed");
 
     return res.status(500).json({
       success: false,
@@ -88,8 +88,8 @@ export const getResumeHistory = async (req: AuthRequest, res: Response) => {
       success: true,
       history: history.map(unpackReport),
     });
-  } catch (err) {
-    console.error("HISTORY ERROR:", err);
+  } catch {
+    console.error("Resume history failed");
 
     return res.status(500).json({
       success: false,
