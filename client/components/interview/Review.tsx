@@ -1,4 +1,6 @@
 import { Gauge } from "@/components/dashboard/Report";
+import { api } from "@/components/dashboard/api";
+import { useState } from "react";
 
 export type InterviewResult = {
   overallScore: number;
@@ -11,6 +13,7 @@ export type InterviewResult = {
   recommendedTopics: string[];
   questionFeedback: {
     questionId: number;
+    method?: "ai" | "estimate" | "pass";
     score: number;
     feedback: string;
     parts?: number[];
@@ -28,16 +31,43 @@ export type ResponsePair = {
 export default function Review({
   result,
   answers,
+  sessionId,
+  onUpdate,
 }: {
   result: InterviewResult;
   answers: ResponsePair[];
+  sessionId: number | string;
+  onUpdate: (evaluation: InterviewResult) => void;
 }) {
-  const hosted = result.hosted;
-  const labels = [
-    hosted ? "Accuracy & relevance" : "Topic overlap",
-    "Reasoning",
-    "Evidence",
-  ];
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState("");
+  const estimates = result.questionFeedback?.some(
+    (f) => f.method === "estimate",
+  );
+  const hasAI =
+    result.hosted || result.questionFeedback?.some((f) => f.method === "ai");
+  const mixed = estimates && hasAI;
+  const allPassed =
+    !!result.questionFeedback?.length &&
+    result.questionFeedback.every((f) => f.method === "pass");
+  async function retry() {
+    setRetrying(true);
+    setError("");
+    try {
+      const { evaluation } = await api<{ evaluation: InterviewResult }>(
+        `interview/${sessionId}/retry-review`,
+        {},
+        AbortSignal.timeout(35000),
+      );
+      onUpdate(evaluation);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Couldn’t retry AI grading.",
+      );
+    } finally {
+      setRetrying(false);
+    }
+  }
   const priorities = [...(result.questionFeedback ?? [])]
     .sort((a, b) => a.score - b.score)
     .slice(0, 2);
@@ -47,37 +77,80 @@ export default function Review({
         <Gauge score={result.overallScore} label="Overall" />
         <div className="min-w-48 flex-1">
           <h2 className="text-xl font-bold">
-            {hosted === false
-              ? "Local practice estimate"
-              : "Interview feedback"}
+            {mixed
+              ? "Interview feedback with estimates"
+              : estimates
+                ? "Estimated interview feedback"
+                : "Interview feedback"}
           </h2>
-          <p className="my-3 text-sm leading-6">{result.summary}</p>
-          {hosted !== undefined && (
-            <p className="text-sm text-ink-soft">
-              Your overall score averages the answer scores. Each earns up to 5
-              points for {labels[0].toLowerCase()}, 3 for reasoning and 2 for
-              evidence. Communication is scored separately.
-            </p>
+          <p role="status" className="my-3 text-sm leading-6">
+            {result.summary}
+          </p>
+          {estimates && (
+            <>
+              <button
+                className="action mb-2"
+                type="button"
+                disabled={retrying}
+                onClick={retry}
+              >
+                {retrying ? "Reviewing answers…" : "Retry AI grading"}
+              </button>
+              <p className="mb-3 text-sm text-ink-soft">
+                This sends only estimated answers and their questions for review
+                and updates your saved score.
+              </p>
+              {error && (
+                <p role="alert" className="mb-3 text-sm text-red-700">
+                  {error}
+                </p>
+              )}
+            </>
+          )}
+          {result.hosted !== undefined && !allPassed && (
+            <details className="text-sm leading-6 text-ink-soft">
+              <summary className="cursor-pointer font-bold">
+                How scoring works
+              </summary>
+              Your overall score averages the answer scores. Each answer earns
+              up to 5 points for{" "}
+              {mixed
+                ? "accuracy and relevance (topic overlap for estimates)"
+                : hasAI
+                  ? "accuracy and relevance"
+                  : "topic overlap"}
+              , 3 for reasoning and 2 for evidence. Communication is scored
+              separately.
+            </details>
           )}
         </div>
       </div>
-      {result.knowledgeScore !== undefined &&
+      {!allPassed &&
+        result.knowledgeScore !== undefined &&
         result.communicationScore !== undefined && (
           <div className="grid gap-4 sm:grid-cols-2">
             {[
               {
-                name: hosted ? "Conceptual knowledge" : "Topic overlap",
+                name: mixed
+                  ? "Relevance"
+                  : hasAI
+                    ? "Conceptual knowledge"
+                    : "Topic overlap",
                 score: result.knowledgeScore,
-                desc: hosted
-                  ? "Accuracy and relevance, including ownership for behavioural questions."
-                  : "An estimate based on terms shared with the question.",
+                desc: mixed
+                  ? "AI grades use accuracy and relevance. Estimates use terms shared with the question."
+                  : hasAI
+                    ? "Accuracy and relevance, including ownership for behavioural questions."
+                    : "An estimate based on terms shared with the question.",
               },
               {
                 name: "Communication",
                 score: result.communicationScore,
-                desc: hosted
-                  ? "Clarity and structure of your transcript. Audio and video are never graded."
-                  : "An estimate based on actions, reasons and examples in the transcript.",
+                desc: mixed
+                  ? "AI grades use clarity and structure. Estimates use actions, reasons and examples."
+                  : hasAI
+                    ? "Clarity and structure of your transcript. Audio and video are never graded."
+                    : "An estimate based on actions, reasons and examples in the transcript.",
               },
             ].map(({ name, score, desc }) => (
               <div className="panel p-6" key={name}>
@@ -138,6 +211,12 @@ export default function Review({
           const f = result.questionFeedback?.find(
             (entry) => entry.questionId === a.questionId,
           );
+          const ai = f?.method ? f.method === "ai" : result.hosted;
+          const labels = [
+            ai ? "Accuracy & relevance" : "Topic overlap",
+            "Reasoning",
+            "Evidence",
+          ];
           return (
             <article
               id={"answer-" + a.questionId}
@@ -169,12 +248,22 @@ export default function Review({
               {f && (
                 <>
                   <div className="mb-3 flex flex-wrap gap-2">
-                    {f.parts?.map((n, j) => (
-                      <span key={j} className="job-tag">
-                        {labels[j]} · {n}/{[5, 3, 2][j]}
-                      </span>
-                    ))}
-                    {f.communication !== undefined && (
+                    {f.method && (
+                      <strong className="job-tag">
+                        {f.method === "pass"
+                          ? "Passed"
+                          : ai
+                            ? "AI graded"
+                            : "Local estimate"}
+                      </strong>
+                    )}
+                    {f.method !== "pass" &&
+                      f.parts?.map((n, j) => (
+                        <span key={j} className="job-tag">
+                          {labels[j]} · {n}/{[5, 3, 2][j]}
+                        </span>
+                      ))}
+                    {f.method !== "pass" && f.communication !== undefined && (
                       <span className="job-tag">
                         Communication · {f.communication}/5
                       </span>
@@ -189,7 +278,7 @@ export default function Review({
                   {f.guidance && (
                     <div className="mt-3 rounded-xl bg-primary-soft p-4 text-sm leading-6">
                       <b className="mb-1 block">
-                        {hosted ? "Suggested response" : "How to approach it"}
+                        {ai ? "Suggested response" : "How to approach it"}
                       </b>
                       {f.guidance}
                     </div>

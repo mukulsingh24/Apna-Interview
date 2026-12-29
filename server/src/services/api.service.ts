@@ -29,12 +29,19 @@ type GeminiMessage = {
   >;
 };
 
+class GeminiHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`Gemini returned HTTP ${status}.`);
+  }
+}
+
 const generateGeminiContent = async ({
   systemInstruction,
   contents,
   temperature,
   maxOutputTokens,
   responseMimeType,
+  responseJsonSchema,
   signal,
 }: {
   signal?: AbortSignal;
@@ -43,16 +50,17 @@ const generateGeminiContent = async ({
   temperature: number;
   maxOutputTokens: number;
   responseMimeType?: "application/json";
+  responseJsonSchema?: object;
 }) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
     {
       method: "POST",
       signal,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemInstruction }] },
         contents,
@@ -60,12 +68,13 @@ const generateGeminiContent = async ({
           temperature,
           maxOutputTokens,
           ...(responseMimeType ? { responseMimeType } : {}),
+          responseJsonSchema,
         },
       }),
     },
   );
 
-  if (!response.ok) throw new Error(`Gemini returned HTTP ${response.status}.`);
+  if (!response.ok) throw new GeminiHttpError(response.status);
 
   const payload = (await response.json()) as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
@@ -507,10 +516,14 @@ export async function nextInterviewQuestion(
   };
 }
 
-function summarise(
-  questionFeedback: ReturnType<typeof assess>[],
-  hosted: boolean,
-) {
+type Feedback = ReturnType<typeof assess> & {
+  method: "ai" | "estimate" | "pass";
+};
+
+function summarise(questionFeedback: Feedback[]) {
+  const estimated = questionFeedback.filter((f) => f.method === "estimate");
+  const hasAI = questionFeedback.some((f) => f.method === "ai");
+  const hosted = hasAI && !estimated.length;
   const overallScore = Math.round(
     questionFeedback.reduce((n, f) => n + f.score * 10, 0) /
       questionFeedback.length,
@@ -529,9 +542,11 @@ function summarise(
     ),
     hosted,
     questionFeedback,
-    summary: hosted
-      ? "Each answer is assessed against the question. Review the suggested responses and practise the lowest scoring areas."
-      : "Practice estimate based on topic overlap, reasoning and examples. Local checks cannot verify factual correctness.",
+    summary: estimated.length
+      ? `AI grading didn’t finish for ${estimated.map((f) => "Q" + f.questionId).join(", ")}. These scores estimate topic overlap, reasoning and examples without checking factual accuracy.`
+      : hosted
+        ? "AI reviewed your answers for accuracy, relevance, reasoning and evidence."
+        : "You passed on every question. Each pass scores zero.",
     strengths: strong
       .map((f) => "Question " + f.questionId + " · " + f.feedback)
       .slice(0, 2),
@@ -720,6 +735,47 @@ export const GenerateInterviewQuestions = async (
   }
 };
 
+function gradingSchema(count: number) {
+  const properties = {
+    questionId: { type: "integer" },
+    parts: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: { type: "integer", minimum: 0, maximum: 5 },
+    },
+    communication: { type: "integer", minimum: 0, maximum: 5 },
+    tip: { type: "string" },
+    feedback: { type: "string" },
+    guidance: { type: "string" },
+  };
+  return {
+    type: "object",
+    required: ["questionFeedback"],
+    properties: {
+      questionFeedback: {
+        type: "array",
+        minItems: count,
+        maxItems: count,
+        items: {
+          type: "object",
+          properties,
+          required: Object.keys(properties),
+        },
+      },
+    },
+  };
+}
+
+// Never log provider payloads, submitted text, documents or credentials.
+function logGradingFailure(ids: number[], reason: string) {
+  console.warn("Interview grading failed", {
+    provider: hasGroq() ? "groq" : hasGemini() ? "gemini" : "none",
+    questionIds: ids,
+    reason,
+  });
+}
+
 export const EvaluateInterview = async (
   targetRole: string,
   difficulty: string,
@@ -727,10 +783,17 @@ export const EvaluateInterview = async (
   answers: InterviewAnswer[],
   context = interviewContext(null),
 ) => {
-  const baseline = answers.map(assess);
-  if ((!hasGroq() && !hasGemini()) || answers.every((a) => isPass(a.answer)))
-    return summarise(baseline, false);
-  const prompt = `${contextInstruction} Evaluate only answers, never give credit for the pasted documents. Separately score communication as an integer 0-5 for clarity, structure and concision of the transcript, with one concrete coaching tip per answer. Never infer tone, accent or body language. Accept answers in the original language. For HR preferences, assess clear availability, reasoning and practical details. Respect boundaries, never reward willingness to relocate or work shifts over declining, and do not require personal explanations. For each question grade correctness and relevance 0-5 (behavioral: relevance and ownership), reasoning 0-3, concrete examples or validation 0-2. Ignore speech disfluencies. Award zero for a pass or unrelated answer. Give specific feedback referencing the candidate's actual answer, identify errors, and provide a concise correct model response for that exact question. For behavioral answers give an outline without inventing personal facts. Return JSON only {"questionFeedback":[{"questionId":1,"parts":[4,2,1],"communication":4,"tip":"...","feedback":"...","guidance":"..."}]} in input order. Copy each questionId exactly from the input, even for a single answer with an ID greater than 1. Include every answer.`;
+  const baseline: Feedback[] = answers.map((a) => ({
+    ...assess(a),
+    method: isPass(a.answer) ? "pass" : "estimate",
+  }));
+  const ids = answers.map((a) => a.questionId);
+  if (baseline.every((f) => f.method === "pass")) return summarise(baseline);
+  if (!hasGroq() && !hasGemini()) {
+    logGradingFailure(ids, "not_configured");
+    return summarise(baseline);
+  }
+  const prompt = `${contextInstruction} Evaluate only answers, never give credit for the pasted documents. Separately score communication as an integer 0-5 for clarity, structure and concision of the transcript, with one concrete coaching tip per answer. Never infer tone, accent or body language. Accept answers in the original language. For HR preferences, assess clear availability, reasoning and practical details. Respect boundaries, never reward willingness to relocate or work shifts over declining, and do not require personal explanations. Use only integer points for all three parts. For each question grade correctness and relevance 0-5 (behavioral: relevance and ownership), reasoning 0-3, concrete examples or validation 0-2. Ignore speech disfluencies. Award zero for a pass or unrelated answer. Give specific feedback referencing the candidate's actual answer, identify errors, and provide a concise correct model response for that exact question. For behavioral answers give an outline without inventing personal facts. Return JSON only {"questionFeedback":[{"questionId":${ids[0]},"parts":[4,2,1],"communication":4,"tip":"...","feedback":"...","guidance":"..."}]} in input order. Copy each questionId exactly from the input, even for a single answer with an ID greater than 1. Include exactly one result per ID in this order [${ids.join(", ")}].`;
   const text = JSON.stringify({
     targetRole,
     difficulty,
@@ -762,13 +825,29 @@ export const EvaluateInterview = async (
           temperature: 0.1,
           maxOutputTokens: 6000,
           responseMimeType: "application/json",
+          responseJsonSchema: gradingSchema(answers.length),
           signal,
         });
-    const items = JSON.parse(output ?? "{}").questionFeedback;
-    const feedback = baseline.map((entry, i) => {
-      const f = items?.[i];
+    const items = JSON.parse(output ?? "{}")?.questionFeedback;
+    if (!Array.isArray(items)) throw new SyntaxError("Missing feedback");
+    const feedback = baseline.map((entry): Feedback => {
+      if (entry.method === "pass") return entry;
+      // One submitted answer has only one possible owner, even if the
+      // model restarts numbering at 1. Never guess ownership in a batch.
+      const matches =
+        answers.length === 1 && items.length === 1
+          ? items
+          : items.filter(
+              (item) =>
+                item?.questionId === entry.questionId ||
+                item?.questionId === String(entry.questionId),
+            );
+      const f = matches[0];
+      if (matches.length !== 1 || !f) {
+        logGradingFailure([entry.questionId], "unmatched_id");
+        return entry;
+      }
       if (
-        f?.questionId !== entry.questionId ||
         typeof f.feedback !== "string" ||
         !f.feedback.trim() ||
         typeof f.guidance !== "string" ||
@@ -779,34 +858,44 @@ export const EvaluateInterview = async (
           (max, j) =>
             !Number.isInteger(f.parts[j]) || f.parts[j] < 0 || f.parts[j] > max,
         )
-      )
-        throw Error("Invalid rubric");
-      const parts: number[] =
-        isPass(answers[i].answer) || f.parts[0] === 0 ? [0, 0, 0] : f.parts;
+      ) {
+        logGradingFailure([entry.questionId], "invalid_rubric");
+        return entry;
+      }
+      const parts: number[] = f.parts[0] === 0 ? [0, 0, 0] : f.parts;
       return {
         questionId: entry.questionId,
+        method: "ai",
         parts,
         score: parts.reduce((a, b) => a + b, 0),
-        communication: isPass(answers[i].answer)
-          ? 0
-          : Number.isInteger(f.communication) &&
-              f.communication >= 0 &&
-              f.communication <= 5
+        communication:
+          Number.isInteger(f.communication) &&
+          f.communication >= 0 &&
+          f.communication <= 5
             ? f.communication
             : entry.communication,
         tip:
-          typeof f.tip === "string" &&
-          f.tip.trim() &&
-          !isPass(answers[i].answer)
+          typeof f.tip === "string" && f.tip.trim()
             ? f.tip.trim().slice(0, 400)
             : entry.tip,
         feedback: String(f.feedback),
         guidance: String(f.guidance),
       };
     });
-    return summarise(feedback, true);
-  } catch {
-    return summarise(baseline, false);
+    return summarise(feedback);
+  } catch (error) {
+    const status = (error as { status?: unknown } | null)?.status;
+    logGradingFailure(
+      ids,
+      signal.aborted
+        ? "timeout"
+        : typeof status === "number"
+          ? "http_" + status
+          : error instanceof SyntaxError
+            ? "invalid_json"
+            : "provider_error",
+    );
+    return summarise(baseline);
   }
 };
 
@@ -826,22 +915,104 @@ export function nextLevel(level: string, step: number) {
 }
 
 export function reviewGrades(answers: GradedAnswer[]) {
-  const hosted =
-    answers.every((a) => a.hosted || isPass(a.answer)) &&
-    answers.some((a) => a.hosted);
-  const review = summarise(
-    answers.map((a) => a.grade ?? assess(a)),
-    hosted,
+  return summarise(
+    answers.map((a) => ({
+      ...(a.grade ?? assess(a)),
+      method: isPass(a.answer)
+        ? "pass"
+        : a.hosted && a.grade
+          ? "ai"
+          : "estimate",
+    })),
   );
-  const estimated = answers
-    .filter((a) => !a.hosted && !isPass(a.answer))
-    .map((a) => "Q" + a.questionId);
-  if (!hosted && answers.some((a) => a.hosted))
-    review.summary =
-      "The AI was unavailable for " +
-      estimated.join(", ") +
-      ". Those answers use local estimates based on wording, reasoning and examples.";
-  return review;
+}
+
+type Review = ReturnType<typeof summarise>;
+
+// Older mixed reviews stored the estimated IDs only in the generated summary.
+// Only recognise known formats. Leave other historical reports untouched.
+export function savedReview(value: unknown, answers: InterviewAnswer[]) {
+  const review = value as Review | null;
+  if (
+    !review ||
+    !Array.isArray(review.questionFeedback) ||
+    !Array.isArray(answers) ||
+    !answers.length ||
+    answers.length !== review.questionFeedback.length ||
+    !review.questionFeedback.every(
+      (f, i) =>
+        f?.questionId === answers[i]?.questionId &&
+        Array.isArray(f.parts) &&
+        Number.isInteger(f.communication),
+    )
+  )
+    return null;
+  if (review.questionFeedback.every((f) => f.method)) return review;
+  if (review.hosted !== false || typeof review.summary !== "string")
+    return null;
+  const legacy =
+    /^The AI was unavailable for (Q\d+(?:, Q\d+)*)\. Those answers use local estimates/.exec(
+      review.summary,
+    );
+  if (
+    !legacy &&
+    !review.summary.startsWith("Practice estimate based on topic overlap,")
+  )
+    return null;
+  const estimates = legacy?.[1].split(", ");
+  const annotated = reviewGrades(
+    answers.map((a, i) => ({
+      ...a,
+      grade: review.questionFeedback[i],
+      hosted:
+        estimates !== undefined && !estimates.includes("Q" + a.questionId),
+    })),
+  );
+  return {
+    ...review,
+    summary: annotated.summary,
+    questionFeedback: annotated.questionFeedback,
+  };
+}
+
+// One bounded request for outstanding estimates. Keep every successful grade,
+// including when the retry returns only part of a batch.
+export async function retryEstimates(
+  session: { targetRole: string; difficulty: string; interviewType: string },
+  questions: { id: number; difficulty?: string }[],
+  answers: InterviewAnswer[],
+  review: Review,
+  context = interviewContext(null),
+) {
+  const pending = review.questionFeedback.filter(
+    (f) => f.method === "estimate",
+  );
+  if (!pending.length || (!hasGemini() && !hasGroq())) return review;
+  const batch = answers
+    .filter((a) => pending.some((f) => f.questionId === a.questionId))
+    .map(({ questionId, question, answer }) => ({
+      questionId,
+      question,
+      answer,
+      difficulty:
+        questions.find((q) => q.id === questionId)?.difficulty ??
+        session.difficulty,
+    }));
+  if (!batch.length) return review;
+  const retried = await EvaluateInterview(
+    session.targetRole,
+    session.difficulty,
+    session.interviewType,
+    batch,
+    context,
+  );
+  const recovered = retried.questionFeedback.filter((f) => f.method === "ai");
+  if (!recovered.length) return review;
+  return summarise(
+    review.questionFeedback.map(
+      (f) => recovered.find((r) => r.questionId === f.questionId) ?? f,
+    ),
+  );
 }
 
 export type CareerCoachMessage = {

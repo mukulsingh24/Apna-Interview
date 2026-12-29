@@ -27,6 +27,7 @@ Next.js on Vercel
 - Explainable ATS scoring with section, contact, skill, evidence, action-verb, and measurable-result checks.
 - Resume-to-job matching with matched/missing skills, role terms, and concrete recommendations.
 - Technical, behavioral, HR and mixed interviews. Each answer is graded before the follow-up. Ending early saves a review of the answered questions only.
+- If grading fails, the API retries outstanding answers together at completion. The review distinguishes AI grades, local estimates and passes. **Retry AI grading** in the review or History rechecks only estimates using saved questions and answers. It preserves successful grades and updates the saved total when grades are recovered. Pasted context is unavailable after the interview.
 - Interviews use spoken answers only. A ten-second silence triggers a spoken check-in. A further ten seconds without a response skips the question without scoring it. Saying “more time” extends the wait.
 - The setup screen previews the camera. Joining starts local camera and microphone recording where supported. Browser dictation uses the selected language. If it returns no transcript despite voice activity, the current answer's audio alone is sent to Gemini for transcription. The API stores text, not media. Camera clips stay in the tab.
 - The six company presets use curated opening prompts adapted from public guidance or candidate accounts, linked in the room and review. Other companies use the supplied context. No live scraping is required.

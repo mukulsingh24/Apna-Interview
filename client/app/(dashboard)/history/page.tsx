@@ -347,6 +347,24 @@ export default function HistoryPage() {
                           <Review
                             result={activity.review.feedback}
                             answers={activity.review.answers || []}
+                            sessionId={activity.review.id}
+                            onUpdate={(feedback) =>
+                              setActivities((current) =>
+                                current.map((entry) =>
+                                  entry.id === activity.id && entry.review
+                                    ? {
+                                        ...entry,
+                                        score: feedback.overallScore,
+                                        review: {
+                                          ...entry.review,
+                                          feedback,
+                                          overallScore: feedback.overallScore,
+                                        },
+                                      }
+                                    : entry,
+                                ),
+                              )
+                            }
                           />
                         )}
                       </details>

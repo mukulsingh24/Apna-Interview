@@ -3,6 +3,7 @@ import { verifyFirebaseToken } from "../middleware/auth.middleware.js";
 import {
   startInterview,
   completeInterview,
+  retryInterviewReview,
   advanceInterview,
   transcribeInterviewAnswer,
   getInterviewHistory,
@@ -21,6 +22,8 @@ router.post(
 router.post("/:id/next", verifyFirebaseToken, advanceInterview);
 
 router.post("/:id/complete", verifyFirebaseToken, completeInterview);
+
+router.post("/:id/retry-review", verifyFirebaseToken, retryInterviewReview);
 
 router.get("/history", verifyFirebaseToken, getInterviewHistory);
 

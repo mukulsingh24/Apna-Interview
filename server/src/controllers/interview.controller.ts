@@ -8,6 +8,8 @@ import {
   gradeStep,
   nextLevel,
   reviewGrades,
+  retryEstimates,
+  savedReview,
   type GradedAnswer,
   nextInterviewQuestion,
   transcribeAnswer,
@@ -156,11 +158,9 @@ export const transcribeInterviewAnswer = async (
     );
     return res.json({ transcript });
   } catch {
-    return res
-      .status(503)
-      .json({
-        message: "Voice transcription is unavailable. Please try again.",
-      });
+    return res.status(503).json({
+      message: "Voice transcription is unavailable. Please try again.",
+    });
   }
 };
 
@@ -363,16 +363,13 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
         ),
       );
     }
-    // Sessions started before per-turn grading may still have ungraded answers.
-    const evaluation = graded.every((a) => a.grade)
-      ? reviewGrades(graded)
-      : await EvaluateInterview(
-          session.targetRole,
-          session.difficulty,
-          session.interviewType,
-          graded,
-          context,
-        );
+    const evaluation = await retryEstimates(
+      session,
+      questions,
+      graded,
+      reviewGrades(graded),
+      context,
+    );
 
     const updatedSession = await prisma.interviewSession.update({
       where: {
@@ -405,6 +402,51 @@ export const completeInterview = async (req: AuthRequest, res: Response) => {
   }
 };
 
+export const retryInterviewReview = async (req: AuthRequest, res: Response) => {
+  if (!req.user) return res.sendStatus(401);
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1)
+    return res.status(400).json({ message: "Invalid interview ID." });
+  const where = { id, firebaseUid: req.user.uid, status: "COMPLETED" };
+  try {
+    const session = await prisma.interviewSession.findFirst({ where });
+    if (!session?.feedback)
+      return res.status(404).json({ message: "Interview review not found." });
+    const answers = session.answers as GradedAnswer[];
+    const previous = savedReview(session.feedback, answers);
+    if (!previous)
+      return res.status(409).json({ message: "This review can’t be retried." });
+    if (!previous.questionFeedback.some((f) => f.method === "estimate"))
+      return res.json({ evaluation: previous });
+    const evaluation = await retryEstimates(
+      session,
+      session.questions as TurnQuestion[],
+      answers,
+      previous,
+    );
+    if (evaluation === previous)
+      return res.status(503).json({
+        message:
+          "AI grading couldn’t finish. Your scores are unchanged. Try again later.",
+      });
+    const updated = await prisma.interviewSession.updateMany({
+      where: { ...where, feedback: { equals: session.feedback } },
+      data: { feedback: evaluation, overallScore: evaluation.overallScore },
+    });
+    if (!updated.count)
+      return res
+        .status(409)
+        .json({
+          message: "This review changed. Refresh to see your latest scores.",
+        });
+    return res.json({ evaluation });
+  } catch {
+    return res
+      .status(500)
+      .json({ message: "Couldn’t update your review. Try again later." });
+  }
+};
+
 export const getInterviewHistory = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user) {
@@ -426,7 +468,12 @@ export const getInterviewHistory = async (req: AuthRequest, res: Response) => {
 
     return res.status(200).json({
       success: true,
-      history,
+      history: history.map((session) => ({
+        ...session,
+        feedback:
+          savedReview(session.feedback, session.answers as GradedAnswer[]) ??
+          session.feedback,
+      })),
     });
   } catch (err) {
     console.error("INTERVIEW HISTORY ERROR:", err);

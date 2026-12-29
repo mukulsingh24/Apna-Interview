@@ -209,7 +209,12 @@ export default function InterviewPage() {
             scored.
           </p>
         )}
-        <Review result={result} answers={responses} />
+        <Review
+          result={result}
+          answers={responses}
+          sessionId={session.id}
+          onUpdate={setResult}
+        />
       </main>
     );
   if (session && currentQuestion && settings) {
