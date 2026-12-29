@@ -165,7 +165,7 @@ export default function Home() {
             {[
               [
                 "Do I need a camera?",
-                "Interviews use spoken answers, so you’ll need a microphone. Camera preview and local recording are on by default. You can turn video off during the call.",
+                "Yes. You need a microphone and a working camera. Face detection runs on your device. If you move out of view or turn off the camera, the interview pauses until you return. Video clips stay in your browser tab.",
               ],
               [
                 "How is my resume checked?",

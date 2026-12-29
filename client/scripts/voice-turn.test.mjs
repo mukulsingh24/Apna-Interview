@@ -4,10 +4,18 @@ import { JSDOM } from "jsdom";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useVoiceTurn } from "../components/interview/useVoiceTurn.ts";
+import {
+  createFaceCheck,
+  facePrompt,
+  useFaceWarning,
+} from "../components/interview/facePresence.ts";
 
 // Simulate recognition, speech playback and clock time around the real React hook.
-function interview(t, { language = "en-IN", input } = {}) {
-  const dom = new JSDOM("<main></main>");
+function interview(
+  t,
+  { language = "en-IN", input, initialFace = "visible" } = {},
+) {
+  const dom = new JSDOM("<main></main>", { pretendToBeVisual: true });
   const { window } = dom;
   globalThis.window = window;
   globalThis.document = window.document;
@@ -98,6 +106,7 @@ function interview(t, { language = "en-IN", input } = {}) {
     const [answer, set] = useState("");
     const [muted, mute] = useState(false);
     const [failed, fail] = useState(false);
+    const [face, setFace] = useState(initialFace);
     const voice = useVoiceTurn(
       { id, question: "Question " + id },
       answer,
@@ -112,8 +121,10 @@ function interview(t, { language = "en-IN", input } = {}) {
       language,
       muted,
       input,
+      face !== "visible",
     );
-    api = { ...voice, answer, muted, mute, fail };
+    useFaceWarning(face);
+    api = { ...voice, answer, muted, mute, fail, setFace };
     return null;
   }
   const root = createRoot(window.document.querySelector("main"));
@@ -141,6 +152,63 @@ function interview(t, { language = "en-IN", input } = {}) {
     tick,
   };
 }
+
+test("a face must be stable to join and missing or stale frames block setup", () => {
+  const check = createFaceCheck(false);
+  assert.equal(check(false, 0), "missing");
+  assert.equal(check(true, 100), "checking");
+  assert.equal(check(true, 200), "checking");
+  assert.equal(check(true, 300), "visible");
+  assert.equal(check(false, 400), "missing");
+  check(true, 500);
+  check(true, 600);
+  assert.equal(check(true, 2000), "checking");
+  const live = createFaceCheck(true);
+  live(true, 0);
+  live(true, 100);
+  live(true, 200);
+  assert.equal(live(false, 600), "visible");
+  assert.equal(live(false, 1300), "missing");
+});
+
+test("no first question or silence timeout before detection, one warning per absence", (t) => {
+  const room = interview(t, { initialFace: "checking" });
+  room.tick(30000);
+  assert.deepEqual(room.spoken, []);
+  assert.equal(room.recorders.length, 0);
+  act(() => room.voice.setFace("missing"));
+  room.tick(60000);
+  assert.deepEqual(room.spoken, [facePrompt]);
+  assert.deepEqual(room.submitted, []);
+  act(() => room.voice.setFace("visible"));
+  room.tick(100);
+  room.tick(250);
+  assert.deepEqual(room.spoken, [facePrompt, "Question 1"]);
+  assert.equal(room.voice.listening, true);
+  act(() => room.voice.setFace("unavailable"));
+  room.tick(45000);
+  assert.deepEqual(room.spoken, [facePrompt, "Question 1", facePrompt]);
+  assert.deepEqual(room.submitted, []);
+});
+
+test("losing the camera suspends submission and keeps the current draft", (t) => {
+  const room = interview(t);
+  const old = room.mic;
+  act(() => old.answer("First I would measure latency"));
+  act(() => room.voice.setFace("missing"));
+  act(() => old.answer("late speech"));
+  room.tick(35000);
+  assert.equal(room.voice.listening, false);
+  assert.deepEqual(room.submitted, []);
+  assert.deepEqual(room.spoken, ["Question 1", facePrompt]);
+  act(() => room.voice.setFace("visible"));
+  room.tick(250);
+  act(() => room.mic.answer("and compare the baseline"));
+  room.tick(3000);
+  assert.deepEqual(room.submitted, [
+    "First I would measure latency and compare the baseline",
+  ]);
+});
 
 test("manual mute pauses submission and unmuting resumes the draft", (t) => {
   const room = interview(t);

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Brand from "../Brand";
 import { FiGithub, FiLinkedin } from "react-icons/fi";
 const quickLinks = [
   { label: "Features", href: "#features" },
@@ -11,14 +12,7 @@ export default function Footer() {
       <div className="mx-auto max-w-7xl px-6 py-16 lg:px-8">
         <div className="grid grid-cols-2 gap-10 sm:grid-cols-4">
           <div className="col-span-2 sm:col-span-1">
-            <Link href="/" className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-linear-to-br from-blue-600 to-indigo-600 font-display text-sm font-bold text-white">
-                A
-              </span>
-              <span className="font-display text-[16px] font-semibold text-slate-900">
-                Apna Interview
-              </span>
-            </Link>
+            <Brand />
             <p className="mt-4 max-w-xs text-[13.5px] leading-relaxed text-slate-500">
               AI-powered resume analysis and interview preparation.
             </p>

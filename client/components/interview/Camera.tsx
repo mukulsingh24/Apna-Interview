@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { FiMaximize, FiVideoOff } from "react-icons/fi";
 import type { FaceDetector } from "@mediapipe/tasks-vision";
+import { createFaceCheck, type FaceState } from "./facePresence";
 
 export default function Camera({
+  onFaceChange,
   onClip,
   muted = false,
   microphone,
 }: {
+  onFaceChange: (state: FaceState) => void;
   onClip?: (blob: Blob) => void;
   muted?: boolean;
   microphone?: MediaStream;
@@ -25,12 +28,43 @@ export default function Camera({
     let recorder: MediaRecorder | undefined;
     let detector: FaceDetector | undefined;
     let timer: number | undefined;
+    let startup: number | undefined;
     let disposed = false;
     let lastFrame = -1;
+    let lastUpdate = performance.now();
+    let check = createFaceCheck(Boolean(onClip));
+
+    function report(state: FaceState) {
+      onFaceChange(state);
+      if (state !== "visible") frame.hidden = true;
+      if (!recorder || recorder.state === "inactive") return;
+      if (state === "visible" && recorder.state === "paused") {
+        recorder.resume();
+        setRecording("Recording");
+      } else if (state !== "visible" && recorder.state === "recording") {
+        recorder.pause();
+        setRecording("Recording paused");
+      }
+    }
+
+    function invalidate() {
+      check = createFaceCheck(Boolean(onClip));
+      report("missing");
+    }
+
+    function visibilityChanged() {
+      lastUpdate = performance.now();
+      invalidate();
+    }
 
     function release() {
+      if (disposed) return;
       disposed = true;
+      window.clearTimeout(startup);
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      frame.hidden = true;
+      onFaceChange("checking");
       if (recorder && recorder.state !== "inactive") recorder.stop();
       stream?.getVideoTracks().forEach((track) => track.stop());
       video.srcObject = null;
@@ -38,9 +72,33 @@ export default function Camera({
       detector = undefined;
     }
 
+    function fail(message: string) {
+      if (disposed) return;
+      release();
+      onFaceChange("unavailable");
+      setError(message);
+    }
+
     function detect() {
-      if (!detector || video.readyState < 2 || lastFrame === video.currentTime)
+      if (disposed || !detector || document.hidden) return;
+      const now = performance.now();
+      if (
+        video.readyState < 2 ||
+        video.paused ||
+        lastFrame === video.currentTime ||
+        !video.clientWidth ||
+        !video.clientHeight ||
+        stream?.getVideoTracks()[0]?.muted
+      ) {
+        if (now - lastUpdate > 1000) {
+          invalidate();
+          setStatus("Waiting for live video");
+        }
+        if (now - lastUpdate > 10000)
+          fail("Camera preview stopped. Retry the camera.");
         return;
+      }
+      lastUpdate = now;
       lastFrame = video.currentTime;
       const {
         videoWidth: w,
@@ -48,12 +106,12 @@ export default function Camera({
         clientWidth,
         clientHeight,
       } = video;
-      if (!clientWidth || !clientHeight) return;
       try {
-        const box = detector.detectForVideo(video, performance.now())
-          .detections[0]?.boundingBox;
-        frame.hidden = !box;
+        const box = detector.detectForVideo(video, now).detections[0]
+          ?.boundingBox;
         if (!box) {
+          report(check(false, now));
+          frame.hidden = true;
           setStatus("Move into view");
           return;
         }
@@ -63,18 +121,26 @@ export default function Camera({
         const y = (clientHeight - h * scale) / 2 + box.originY * scale;
         const width = box.width * scale;
         const height = box.height * scale;
+        const inView =
+          x + width / 2 >= 0 &&
+          x + width / 2 <= clientWidth &&
+          y + height / 2 >= 0 &&
+          y + height / 2 <= clientHeight;
+        const state = check(inView, now);
+        report(state);
+        frame.hidden = !inView;
         frame.style.transform = `translate(${x}px, ${y}px)`;
         frame.style.width = width + "px";
         frame.style.height = height + "px";
         setStatus(
-          x < 0 || y < 0 || x + width > clientWidth || y + height > clientHeight
+          !inView
             ? "Move toward the centre"
-            : "Face in frame",
+            : state === "visible"
+              ? "Face in frame"
+              : "Hold still",
         );
       } catch {
-        window.clearInterval(timer);
-        frame.hidden = true;
-        setStatus("Tracking unavailable");
+        fail("Face detection stopped. Please retry.");
       }
     }
 
@@ -93,17 +159,17 @@ export default function Camera({
           return;
         }
         stream = media;
-        media.getVideoTracks()[0].onended = () => {
-          if (disposed) return;
-          release();
-          setError("Camera disconnected. Check your connection and retry.");
+        const track = media.getVideoTracks()[0];
+        track.onended = () =>
+          fail("Camera disconnected. Check your connection and retry.");
+        track.onmute = () => {
+          if (!disposed) invalidate();
         };
         video.srcObject = stream;
         await video.play();
       } catch (cause) {
         if (disposed) return;
-        release();
-        setError(
+        fail(
           cause instanceof DOMException && cause.name === "NotAllowedError"
             ? "Allow camera access in site settings and retry."
             : "Camera unavailable. Check your device and retry.",
@@ -144,16 +210,20 @@ export default function Camera({
               );
           };
           capture.start(2000);
-          setRecording("Recording");
+          capture.pause();
+          setRecording("Recording paused");
         } catch {
           setRecording("Recording unavailable");
         }
       }
       setStatus("Starting face tracking");
+      startup = window.setTimeout(
+        () => fail("Face detection took too long. Please retry."),
+        20000,
+      );
       try {
-        const { FaceDetector, FilesetResolver } = await import(
-          "@mediapipe/tasks-vision"
-        );
+        const { FaceDetector, FilesetResolver } =
+          await import("@mediapipe/tasks-vision");
         const files = await FilesetResolver.forVisionTasks("/vision");
         if (disposed) return;
         const model = await FaceDetector.createFromOptions(files, {
@@ -163,19 +233,22 @@ export default function Camera({
         });
         if (disposed) return model.close();
         detector = model;
+        window.clearTimeout(startup);
+        lastUpdate = performance.now();
         timer = window.setInterval(detect, 100);
       } catch {
-        if (!disposed) setStatus("Tracking unavailable");
+        fail("Face detection unavailable. Check your connection and retry.");
       }
     }
 
+    document.addEventListener("visibilitychange", visibilityChanged);
     void start();
     window.addEventListener("pagehide", release);
     return () => {
       window.removeEventListener("pagehide", release);
       release();
     };
-  }, [onClip, microphone, attempt]);
+  }, [onClip, microphone, attempt, onFaceChange]);
 
   return (
     <>
@@ -229,6 +302,7 @@ export default function Camera({
             className="mx-auto mt-2 block underline"
             onClick={() => {
               setError("");
+              onFaceChange("checking");
               setRecording("");
               setStatus("Waiting for camera permission");
               retry((n) => n + 1);

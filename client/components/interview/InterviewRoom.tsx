@@ -14,6 +14,7 @@ import {
   FiVolume2,
 } from "react-icons/fi";
 import Camera from "./Camera";
+import { facePrompt, useFaceWarning, type FaceState } from "./facePresence";
 import { timePrompt, useVoiceTurn } from "./useVoiceTurn";
 import styles from "./room.module.css";
 
@@ -36,6 +37,8 @@ type RoomProps = {
   };
   index: number;
   time: string;
+  face: FaceState;
+  setFace: (state: FaceState) => void;
   answer: string;
   save: (text: string) => void;
 
@@ -52,6 +55,8 @@ export default function InterviewRoom({
   session,
   index,
   time,
+  face,
+  setFace,
   answer,
   save,
   submit,
@@ -62,7 +67,8 @@ export default function InterviewRoom({
   const { video } = settings;
   const question = session.questions[index];
   const [muted, setMuted] = useState(false);
-  const mic = useMicrophone(muted);
+  const paused = !video || face !== "visible";
+  const mic = useMicrophone(muted || paused);
   const transcribe = useCallback(
     async (audio: Blob) => {
       const data = await api<{ transcript: string }>(
@@ -84,30 +90,41 @@ export default function InterviewRoom({
     settings.speechLanguage,
     muted,
     { stream: mic.stream, transcribe },
+    paused,
   );
-  const state = busy
-    ? "Evaluating your answer…"
-    : muted
-      ? "Microphone muted"
-      : voice.asking
-        ? voice.speaking
-          ? "Speaking"
-          : "Preparing audio"
-        : error
-          ? "Answer saved in this tab"
-          : mic.error
-            ? "Microphone unavailable"
-            : voice.transcribing
-              ? "Transcribing your answer…"
-              : voice.active
-                ? "Hearing you"
-                : voice.queued
-                  ? "Answer captured · Pause to send"
-                  : voice.listening
-                    ? "Listening"
-                    : "Connecting microphone…";
-  const mood =
-    busy || voice.transcribing
+  useFaceWarning(video ? face : "missing");
+  const state = paused
+    ? !video
+      ? "Interview paused. Turn your camera on to continue."
+      : face === "checking"
+        ? "Checking your camera…"
+        : face === "unavailable"
+          ? "Interview paused. Retry your camera to continue."
+          : facePrompt
+    : busy
+      ? "Evaluating your answer…"
+      : muted
+        ? "Microphone muted"
+        : voice.asking
+          ? voice.speaking
+            ? "Speaking"
+            : "Preparing audio"
+          : error
+            ? "Answer saved in this tab"
+            : mic.error
+              ? "Microphone unavailable"
+              : voice.transcribing
+                ? "Transcribing your answer…"
+                : voice.active
+                  ? "Hearing you"
+                  : voice.queued
+                    ? "Answer captured · Pause to send"
+                    : voice.listening
+                      ? "Listening"
+                      : "Connecting microphone…";
+  const mood = paused
+    ? "muted"
+    : busy || voice.transcribing
       ? "thinking"
       : voice.speaking
         ? "speaking"
@@ -176,30 +193,44 @@ export default function InterviewRoom({
               Answer now
             </button>
           )}
-          {!busy && !voice.asking && !voice.transcribing && !voice.queued && (
-            <button
-              className="mt-4 inline-flex items-center gap-2 text-sm text-indigo-200"
-              onClick={voice.replay}
-            >
-              <FiRotateCcw /> Replay question
-            </button>
-          )}
+          {!paused &&
+            !busy &&
+            !voice.asking &&
+            !voice.transcribing &&
+            !voice.queued && (
+              <button
+                className="mt-4 inline-flex items-center gap-2 text-sm text-indigo-200"
+                onClick={voice.replay}
+              >
+                <FiRotateCcw /> Replay question
+              </button>
+            )}
           {voice.voiceError && <p role="alert">{voice.voiceError}</p>}
         </section>
         {video && (
           <section className={styles.video} aria-label="Candidate video">
-            <Camera onClip={onClip} microphone={mic.stream} muted={muted} />
+            <Camera
+              onClip={onClip}
+              microphone={mic.stream}
+              muted={muted}
+              onFaceChange={setFace}
+            />
           </section>
         )}
       </div>
       <div className="px-4 pt-3 text-center text-sm">
-        <span role="status" className="text-indigo-100">
+        <span
+          role="status"
+          className={
+            paused ? "font-semibold text-amber-200" : "text-indigo-100"
+          }
+        >
           {state}
         </span>
         {voice.nudge && !muted && !answer.trim() && !busy && (
           <p className="mt-2 text-sm text-blue-200">{timePrompt}</p>
         )}
-        {error && (
+        {error && !paused && (
           <p role="alert" className="text-amber-200">
             {error}{" "}
             <button
@@ -241,7 +272,10 @@ export default function InterviewRoom({
               video ? "Turn camera off" : "Turn camera and recording on"
             }
             aria-pressed={!video}
-            onClick={() => updateSettings({ ...settings, video: !video })}
+            onClick={() => {
+              setFace("checking");
+              updateSettings({ ...settings, video: !video });
+            }}
           >
             {video ? <FiVideo /> : <FiVideoOff />}
           </button>

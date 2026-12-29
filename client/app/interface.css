@@ -48,7 +48,6 @@ h3,
   font-weight: 800;
   white-space: nowrap;
 }
-.brand span,
 .tool-icon {
   display: grid;
   place-items: center;
@@ -552,7 +551,7 @@ a.action,
   letter-spacing: -0.045em;
   font-size: 20px;
 }
-.brand svg {
+.brand img {
   width: 36px;
   height: 36px;
 }

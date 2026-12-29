@@ -18,6 +18,7 @@ export function useVoiceTurn(
   speechLanguage: string,
   muted: boolean,
   input?: VoiceInput,
+  paused = false,
 ) {
   const [nudge, setNudge] = useState("");
   const [replays, setReplays] = useState(0);
@@ -42,7 +43,7 @@ export function useVoiceTurn(
   const asking = finished !== playback;
 
   useEffect(() => {
-    if (!asking) return;
+    if (!asking || paused) return;
     const synth = window.speechSynthesis;
     let closed = false;
     let timeout: number;
@@ -118,6 +119,7 @@ export function useVoiceTurn(
     };
   }, [
     asking,
+    paused,
     playback,
     checkingIn,
     question.question,
@@ -125,7 +127,7 @@ export function useVoiceTurn(
   ]);
 
   useEffect(() => {
-    if (asking || muted || busy || failed || waiting) return;
+    if (paused || asking || muted || busy || failed || waiting) return;
     const Recognition =
       window.SpeechRecognition ?? window.webkitSpeechRecognition;
     let closed = false;
@@ -425,6 +427,7 @@ export function useVoiceTurn(
     };
   }, [
     asking,
+    paused,
     muted,
     turn,
     busy,
@@ -449,15 +452,15 @@ export function useVoiceTurn(
   return {
     skipAudio,
     replay,
-    asking,
-    speaking,
+    asking: !paused && asking,
+    speaking: !paused && speaking,
     micError,
     voiceError,
-    queued: !asking && !busy && queued,
-    active: !asking && !busy && !muted && active,
-    transcribing: !asking && !busy && transcribing,
-    nudge: checkingIn,
-    listening: !asking && !muted && !busy && listening,
+    queued: !paused && !asking && !busy && queued,
+    active: !paused && !asking && !busy && !muted && active,
+    transcribing: !paused && !asking && !busy && transcribing,
+    nudge: !paused && checkingIn,
+    listening: !paused && !asking && !muted && !busy && listening,
     finish: () => flush.current?.() ?? Promise.resolve(answer),
   };
 }

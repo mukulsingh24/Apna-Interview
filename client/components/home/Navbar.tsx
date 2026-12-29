@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Brand from "../Brand";
 import { useEffect, useState } from "react";
 import { HiOutlineMenu, HiOutlineX } from "react-icons/hi";
 const navLinks = [
@@ -26,14 +27,7 @@ export default function Navbar() {
       }`}
     >
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-linear-to-br from-blue-600 to-indigo-600 font-display text-sm font-bold text-white">
-            A
-          </span>
-          <span className="font-display text-[17px] font-semibold tracking-tight text-slate-900">
-            Apna Interview
-          </span>
-        </Link>
+        <Brand />
         <div className="hidden items-center gap-8 md:flex">
           {navLinks.map((link) => (
             <Link

@@ -27,7 +27,7 @@ const upcomingFeatures: UpcomingFeature[] = [
     icon: FiVideo,
     title: "AI Video Interviews",
     description:
-      "Use the live camera preview and face tracking to stay in frame while you practise. Video stays on your device.",
+      "Keep your face in view to start and continue. If you leave the frame, the interview pauses and a voice prompt guides you back.",
     badge: "Available now",
   },
   {

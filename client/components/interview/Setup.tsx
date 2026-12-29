@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   FiArrowRight,
   FiBriefcase,
@@ -11,6 +11,7 @@ import {
 } from "react-icons/fi";
 import { useWorkspace } from "@/components/dashboard/ResumeContext";
 import Camera from "./Camera";
+import { facePrompt, useFaceWarning, type FaceState } from "./facePresence";
 
 const templates = {
   Roles: [
@@ -74,6 +75,14 @@ export default function Setup({
   start: (value: Settings) => void;
 }) {
   const { profile, description, resume } = useWorkspace();
+  const [face, setFace] = useState<FaceState>("checking");
+  const lastVisible = useRef(-Infinity);
+  const onFaceChange = useCallback((state: FaceState) => {
+    lastVisible.current = state === "visible" ? performance.now() : -Infinity;
+    setFace(state);
+  }, []);
+  const warn = useFaceWarning(face);
+  const ready = face === "visible";
   const [group, setGroup] = useState<(typeof groups)[number]>("Roles");
   const [showAll, setAll] = useState(false);
   const [settings, set] = useState<Settings>(
@@ -352,12 +361,13 @@ export default function Setup({
               </label>
               <h3 className="font-bold">Camera preview</h3>
               <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl bg-slate-900 text-white">
-                <Camera />
+                <Camera onFaceChange={onFaceChange} />
               </div>
               <p className="text-xs leading-5 text-ink-soft">
-                Camera and voice recording starts when you join. Video clips
-                stay in this tab. Turn off the camera during the call to stop
-                the recording. Each clip is limited to 100 MB.
+                Face detection runs on this device. Keep your face in view to
+                start and continue. Turning off the camera pauses the interview.
+                Recording starts when you join. Clips stay in this tab, up to
+                100 MB each.
               </p>
             </div>
             <section className="border-t border-border pt-4">
@@ -390,10 +400,35 @@ export default function Setup({
                 for transcription. Interview AI uses your answers and the
                 details you add to give feedback.
               </p>
+              <p
+                id="face-check"
+                role="status"
+                className={`mb-3 font-semibold ${ready ? "text-teal-700" : "text-amber-800"}`}
+              >
+                {ready
+                  ? "Face detected. Ready to start."
+                  : face === "checking"
+                    ? "Waiting for a clear camera view…"
+                    : face === "unavailable"
+                      ? "Retry the camera above to start."
+                      : facePrompt}
+              </p>
               <button
-                className="action w-full justify-center"
+                className="action w-full justify-center aria-disabled:opacity-60"
                 disabled={busy}
-                onClick={() => start(settings)}
+                aria-disabled={!ready || busy}
+                aria-describedby="face-check"
+                onClick={() => {
+                  if (
+                    !ready ||
+                    document.hidden ||
+                    performance.now() - lastVisible.current > 1000
+                  ) {
+                    warn();
+                    return;
+                  }
+                  start(settings);
+                }}
               >
                 <FiPlay />
                 {busy ? "Preparing interview…" : "Start & record interview"}

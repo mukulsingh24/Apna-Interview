@@ -1,3 +1,5 @@
+<img src="client/app/icon.svg" width="64" height="64" alt="" />
+
 # Apna Interview
 
 Apna Interview helps students and job seekers prepare for a specific role. You can compare your resume with a job description, practice answering interview questions aloud, and use the feedback to decide what to work on next.
@@ -17,6 +19,7 @@ Apna Interview helps students and job seekers prepare for a specific role. You c
 - **Practice follow-up questions.** The interviewer grades each answer before choosing the next question. A strong answer can lead to a tougher scenario, while a difficult one can lead to a simpler prompt.
 - **Take time to think.** Say “more time” to extend a pause. If you stay silent after a check-in, the interviewer moves on and leaves that question out of your score.
 - **Recover missing AI feedback.** The review labels local estimates and automatically retries them when the interview ends. You can retry any remaining estimates from Activity without changing answers that already have AI grades.
+- **Stay in frame.** A camera and microphone are required for interview practice. MediaPipe checks for a face on your device before the first question. If you move out of view, a spoken reminder and on-screen message help you resume. The pause does not count as silence.
 - **Review your delivery privately.** Camera recordings stay in the browser tab. If browser dictation misses speech, the app sends only that answer’s audio to Gemini for transcription. Grading uses the transcript.
 
 ## File Structure

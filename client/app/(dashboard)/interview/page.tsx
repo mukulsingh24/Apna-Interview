@@ -7,6 +7,7 @@ import Review, { type InterviewResult } from "@/components/interview/Review";
 import InterviewRoom from "@/components/interview/InterviewRoom";
 import Setup, { type Settings } from "@/components/interview/Setup";
 import Recordings from "@/components/interview/Recordings";
+import type { FaceState } from "@/components/interview/facePresence";
 
 type InterviewQuestion = {
   id: number;
@@ -46,15 +47,16 @@ export default function InterviewPage() {
   const inFlight = useRef<Promise<void> | null>(null);
   const [missed, setMissed] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [face, setFace] = useState<FaceState>("checking");
 
   useEffect(() => {
-    if (!session || result || ended) return;
+    if (!session || result || ended || face !== "visible") return;
     const clock = window.setInterval(
       () => setElapsed((seconds) => seconds + 1),
       1000,
     );
     return () => window.clearInterval(clock);
-  }, [session, result, ended]);
+  }, [session, result, ended, face]);
 
   const responses = (session?.questions ?? []).flatMap((q) => {
     const answer = answers[q.id]?.trim();
@@ -109,7 +111,13 @@ export default function InterviewPage() {
   }
 
   function submitAnswer(value: string, silent = false) {
-    if (!session || !currentQuestion || loading || (!value.trim() && !silent))
+    if (
+      face !== "visible" ||
+      !session ||
+      !currentQuestion ||
+      loading ||
+      (!value.trim() && !silent)
+    )
       return;
     if (activeQuestion + 1 === session.totalQuestions)
       return completeInterview(Promise.resolve(value));
@@ -182,6 +190,7 @@ export default function InterviewPage() {
     setActiveQuestion(0);
     setError("");
     setElapsed(0);
+    setFace("checking");
   };
 
   if (result && session)
@@ -264,6 +273,8 @@ export default function InterviewPage() {
     return (
       <InterviewRoom
         session={session}
+        face={face}
+        setFace={setFace}
         settings={settings}
         onClip={onClip}
         updateSettings={configure}
