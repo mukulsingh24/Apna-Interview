@@ -1,120 +1,72 @@
-# Apna Interview V2
+# Apna Interview
 
-A career-preparation studio for resume ATS reviews, job matching, interview practice, and career coaching with Interview AI.
+Apna Interview helps students and job seekers prepare for a specific role. You can compare your resume with a job description, practice answering interview questions aloud, and use the feedback to decide what to work on next.
 
-**Live app:** https://apnainterview9.vercel.app
-**API health:** https://server-chi-self-68.vercel.app/health
+## Features
 
-## Production architecture
+- **Resume review** — Upload a PDF to get an ATS readiness estimate out of 100 and suggestions for improving your resume.
+- **Job matching** — Compare your resume with a job description to see which skills and keywords match and which are missing.
+- **Job and internship search** — Browse openings, filter by role, location or experience level, and track your applications.
+- **Mock interviews** — Choose a technical, behavioral, HR or mixed interview and practice with five or ten questions.
+- **Career coaching** — Ask Interview AI for advice based on your profile, target role and recent feedback.
+- **Activity history** — Revisit resume reports, job comparisons, interview transcripts and scores.
+
+## Unique Features
+
+- **See where every resume point comes from.** A rules-based scorer checks contact details, structure, skills in use, contributions, measurable impact and readability. Resume scoring runs on the server without sending the PDF to an AI model.
+- **Practice follow-up questions.** The interviewer grades each answer before choosing the next question. A strong answer can lead to a tougher scenario, while a difficult one can lead to a simpler prompt.
+- **Take time to think.** Say “more time” to extend a pause. If you stay silent after a check-in, the interviewer moves on and leaves that question out of your score.
+- **Recover missing AI feedback.** The review labels local estimates and automatically retries them when the interview ends. You can retry any remaining estimates from Activity without changing answers that already have AI grades.
+- **Review your delivery privately.** Camera recordings stay in the browser tab. If browser dictation misses speech, the app sends only that answer’s audio to Gemini for transcription. Grading uses the transcript.
+
+## File Structure
 
 ```text
-Next.js on Vercel
-  └─ Firebase Authentication issues an ID token
-       └─ Express API on Vercel verifies the token with Firebase Admin
-            └─ Prisma stores per-user data in Neon PostgreSQL
+apna-interview/
+├── client/
+│   ├── app/                 Pages, layouts and sign-in flows
+│   ├── components/
+│   │   ├── dashboard/       Resume reviews, jobs and career coaching
+│   │   ├── home/            Landing page sections
+│   │   └── interview/       Interview setup, voice controls and feedback
+│   ├── public/              Images and face detection model
+│   ├── scripts/             Browser tests and build helpers
+│   └── types/               Shared frontend types
+├── server/
+│   ├── api/                 Vercel entry point
+│   ├── prisma/              Database schema and migrations
+│   ├── src/
+│   │   ├── config/          Database and Firebase setup
+│   │   ├── controllers/     Request handling
+│   │   ├── middleware/      Authentication and file uploads
+│   │   ├── routers/         API routes
+│   │   └── services/        Resume scoring, job search and interview logic
+│   └── tests/               API and scoring tests
+└── README.md
 ```
 
-- Authentication is hosted by **Firebase Authentication**.
-- The Express API in `server/` runs on Vercel in Sydney (`syd1`), alongside the Neon project `apna-interview` (`aws-ap-southeast-2`).
-- Prisma uses the pooled Neon URL for the API and the direct URL for schema migrations. The server database role owns the tables and bypasses row-level security (RLS), so the API must scope user data to the verified Firebase UID.
-- Browser clients use the API. RLS is enabled without client policies. The security migration also revokes grants from `anon` and `authenticated` where those roles exist.
-- Resume ATS and job-match scoring are deterministic local server logic; PDFs and resumes are not sent to an LLM for scoring.
-- Interview generation, evaluation, and Interview AI use Gemini Flash Lite through a server-only, API-restricted key. If a provider is unavailable, quality local fallbacks keep practice flows usable. `GROQ_API_KEY` remains an optional alternate provider.
+## Tech Stack
 
-## V2 capabilities
+| Area | Technologies |
+| --- | --- |
+| Frontend | Next.js, React, TypeScript, Tailwind CSS |
+| Backend | Node.js, Express, TypeScript |
+| Database | Neon PostgreSQL, Prisma |
+| Authentication | Firebase Authentication, Firebase Admin SDK |
+| Interview AI | Google Gemini Flash Lite, optional Groq support |
+| Resume processing | unpdf, Multer, custom scoring rules |
+| Voice and camera | Web Speech API, MediaRecorder, MediaPipe |
+| Testing | Node.js test runner, jsdom |
+| Deployment | Vercel |
 
-- Modern Career Studio UI with dashboard, activity, profile, responsive navigation, and Interview AI.
-- Explainable ATS scoring with section, contact, skill, evidence, action-verb, and measurable-result checks.
-- Resume-to-job matching with matched/missing skills, role terms, and concrete recommendations.
-- Technical, behavioral, HR and mixed interviews. Each answer is graded before the follow-up. Ending early saves a review of the answered questions only.
-- If grading fails, the API retries outstanding answers together at completion. The review distinguishes AI grades, local estimates and passes. **Retry AI grading** in the review or History rechecks only estimates using saved questions and answers. It preserves successful grades and updates the saved total when grades are recovered. Pasted context is unavailable after the interview.
-- Interviews use spoken answers only. A ten-second silence triggers a spoken check-in. A further ten seconds without a response skips the question without scoring it. Saying “more time” extends the wait.
-- The setup screen previews the camera. Joining starts local camera and microphone recording where supported. Browser dictation uses the selected language. If it returns no transcript despite voice activity, the current answer's audio alone is sent to Gemini for transcription. The API stores text, not media. Camera clips stay in the tab.
-- The six company presets use curated opening prompts adapted from public guidance or candidate accounts, linked in the room and review. Other companies use the supplied context. No live scraping is required.
-- Firebase email/password and Google authentication.
-- User-isolated profile, resume, job-match, and interview history.
+## Planned Improvements
 
-## Local development
+- Show how resume scores, job matches and interview performance change over time.
+- Recommend jobs and internships based on skills, experience and career goals.
+- Use feedback from previous interviews to build practice sessions around topics that need more work.
 
-### Frontend
+---
 
-```bash
-cd client
-npm install
-copy .env.example .env.local
-npm run dev
-```
+Suggestions, bug reports and pull requests are welcome.
 
-### API
-
-```bash
-cd server
-npm install
-copy .env.example .env
-# Set DATABASE_URL, DIRECT_URL and the server credentials in .env.
-npx prisma migrate deploy
-npm run dev
-```
-
-The frontend runs on `http://localhost:3000`; the API runs on `http://localhost:5050`.
-
-### Required environment variables
-
-`client/.env.local`
-
-```env
-NEXT_PUBLIC_FIREBASE_API_KEY=...
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=...
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=...
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
-NEXT_PUBLIC_FIREBASE_APP_ID=...
-NEXT_PUBLIC_API_URL=http://localhost:5050
-```
-
-`server/.env`
-
-```env
-PORT=5050
-CLIENT_ORIGIN=http://localhost:3000
-DATABASE_URL=postgresql://USER:PASSWORD@ep-example-pooler.us-east-1.aws.neon.tech/neondb?sslmode=verify-full
-DIRECT_URL=postgresql://USER:PASSWORD@ep-example.us-east-1.aws.neon.tech/neondb?sslmode=verify-full
-FIREBASE_PROJECT_ID=...
-FIREBASE_CLIENT_EMAIL=...
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
-
-# Gemini powers hosted interview and Interview AI responses. Keep this server-only.
-GEMINI_API_KEY=...
-GEMINI_MODEL=gemini-flash-lite-latest
-
-# Optional alternate LLM provider; it takes precedence when configured.
-GROQ_API_KEY=...
-GROQ_MODEL=openai/gpt-oss-20b
-```
-
-## Validation
-
-```bash
-npm --prefix server test
-npm --prefix client test
-npm --prefix client run lint
-npm --prefix client run build
-```
-
-## Deployment notes
-
-Run `npx prisma migrate deploy` from `server/` with `DIRECT_URL` set to the target database. Prisma falls back to `DATABASE_URL` for local PostgreSQL. Vercel only needs the pooled `DATABASE_URL` at runtime. Keep both URLs out of the frontend. When adding a public table, enable RLS and revoke any client privileges on the table and its sequences in the same migration.
-
-### One-time Supabase transfer
-
-Production switched to Neon on 21 December 2026. Supabase is a snapshot of the data at cutover. New writes go only to Neon. The steps below document the original transfer to an empty destination.
-
-1. Use a fresh Neon database, apply all six migrations and keep writes paused during the final transfer and switch. The script is specific to the five application tables in this schema.
-2. In the server process environment, set `SOURCE_DATABASE_URL` to the Supabase session pooler URL without SSL parameters, `SUPABASE_CA_FILE` to the [Supabase CA certificate](https://supabase.com/docs/guides/platform/ssl-enforcement) file path, and `DIRECT_URL` to the direct Neon URL with `sslmode=verify-full`.
-3. From `server/`, run `node scripts/transfer-postgres.mjs`. It checks the migration checksums and RLS, refuses populated target tables, and compares the rows and ID sequences before committing. Run `node scripts/transfer-postgres.mjs --verify` to repeat the comparison without writing.
-4. Change the API's `DATABASE_URL` to the matching Neon pooled URL and redeploy. Check `/health`, sign-in and saved history before resuming writes. Retain Supabase for rollback. Reconcile any writes made on Neon before switching back.
-
-The Vercel frontend project uses `client` as its root directory. The separate API project uses `server` as its root directory. Both track `main` for production deployments. Production environment variables are configured in each Vercel project; Firebase Admin credentials are stored only as Vercel secrets, never in Git.
-
-For a new production domain, add it to Firebase Authentication's Authorized Domains and update the API's `CLIENT_ORIGIN` secret.
-
+**Made by Mukul Singh**
